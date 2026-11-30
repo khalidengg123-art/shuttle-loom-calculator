@@ -480,13 +480,13 @@ st.subheader("📊 Production & Financial Snapshot")
 m1, m2 = st.columns(2)
 with m1:
     st.metric(
-        "Cloth Volume & Fanny",
+        "Cloth Volume & Phani",
         (
             f"{order_length_meters:,.1f} m"
             if is_indian
             else f"{order_length_yds:,.1f} yds"
         ),
-        f"{fanny_count_stockport:.0f}s Fanny ({reed_count_dpi:.1f} DPI)",
+        f"{fanny_count_stockport:.0f}s Phani ({reed_count_dpi:.1f} DPI)",
     )
     st.metric(
         "Total Raw Yarn Needed",
@@ -517,7 +517,7 @@ if is_indian:
         f"{order_length_meters:,.1f} meters ({order_length_yds:,.1f} yards)"
     )
     reed_str = (
-        f"{fanny_count_stockport:.0f}s Fanny / {reed_count_dpi:.1f} DPI "
+        f"{fanny_count_stockport:.0f}s Phani / {reed_count_dpi:.1f} DPI "
         f"({int(ends_per_dent)} ends/dent)"
     )
     beam_str = (
@@ -549,7 +549,7 @@ else:
         f"{order_length_yds:,.1f} yards ({order_length_meters:,.1f} meters)"
     )
     reed_str = (
-        f"{reed_count_dpi:.1f} DPI / {fanny_count_stockport:.0f}s Fanny "
+        f"{reed_count_dpi:.1f} DPI / {fanny_count_stockport:.0f}s Phani "
         f"({int(ends_per_dent)} ends/dent)"
     )
     beam_str = (
@@ -587,7 +587,7 @@ report = (
     f"Cloth Volume   : {order_vol_str}\n"
     "---------------------------------------------------------------------------\n\n"
     "1. REED & WARP BEAM PREPARATION (FOR CURRENT ORDER)\n"
-    f"   • Reed / Fanny Needed    : {reed_str}\n"
+    f"   • Reed / Phani Needed    : {reed_str}\n"
     f"   • Reed Width (Spread)    : {reed_width_in:.2f} inches (incl. {weft_crimp}% weft crimp)\n"
     f"   • Body Warp Ends         : {body_warp_ends:,} ends\n"
     f"   • Total Warp Ends        : {total_warp_ends:,} ends (incl. {int(selvedge_ends)} selvedge)\n"
