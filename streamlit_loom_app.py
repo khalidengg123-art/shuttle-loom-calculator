@@ -15,10 +15,15 @@ st.markdown(
     """
     <style>
     div[data-testid="stMetric"] {
-        background-color: #f8f9fa;
-        border: 1px solid #e0e4e8;
+        background-color: #f8f9fa !important;
+        border: 1px solid #d0d7de !important;
         padding: 10px 14px;
         border-radius: 8px;
+        color: #111827 !important;
+    }
+    div[data-testid="stMetric"] label,
+    div[data-testid="stMetricValue"] {
+        color: #111827 !important;
     }
     </style>
     """,
