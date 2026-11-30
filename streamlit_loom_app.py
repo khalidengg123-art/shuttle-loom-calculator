@@ -11,6 +11,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+# Force crisp dark text inside light metric cards even when phone is in Dark Mode
 st.markdown(
     """
     <style>
@@ -32,10 +33,19 @@ st.markdown(
 
 st.title("🧵 Shuttle Power Loom Calculator")
 st.caption(
-    "Production, Job-Work Billing, Yarn Hisab & Monthly Shed Capacity (Bhiwandi / Malegaon Benchmark)"
+    "Production, Job-Work & Own-Account Costing, Yarn Hisab & Monthly Capacity"
 )
 
 # --- TOP SETTINGS BAR ---
+business_model = st.radio(
+    "Business Model",
+    [
+        "Job-Work (Merchant Supplies Yarn)",
+        "Own-Account (Buy Yarn & Sell Grey Cloth)",
+    ],
+    horizontal=True,
+)
+
 top_c1, top_c2 = st.columns(2)
 with top_c1:
     unit_system = st.selectbox(
@@ -52,7 +62,7 @@ with top_c2:
 
 is_indian = unit_system.startswith("Indian")
 
-# --- INPUT EXPANDERS (MOBILE FRIENDLY) ---
+# --- SECTION 1: BUYER / PROGRAM SPECIFICATIONS ---
 with st.expander("1. Buyer / Program Specifications", expanded=True):
     yc1, yc2 = st.columns(2)
     with yc1:
@@ -123,7 +133,7 @@ with st.expander("1. Buyer / Program Specifications", expanded=True):
             )
             order_length_input = 5000.0
             num_beams_target = 5
-
+# --- SECTION 2: OWNER TECHNICAL SETUP ---
 with st.expander("2. Loom Setup & Allowances (Owner)", expanded=False):
     c1, c2 = st.columns(2)
     with c1:
@@ -146,6 +156,8 @@ with st.expander("2. Loom Setup & Allowances (Owner)", expanded=False):
         waste_pct = st.number_input(
             "Loom Waste (%)", min_value=0.0, value=3.0, step=0.5
         )
+
+# --- SECTION 3: LOOM SHED & SCHEDULE ---
 with st.expander("3. Shuttle Loom Shed & Schedule", expanded=True):
     c1, c2 = st.columns(2)
     with c1:
@@ -176,33 +188,71 @@ with st.expander("3. Shuttle Loom Shed & Schedule", expanded=True):
             "Gaiting/Knotting Hrs/Beam", min_value=0.0, value=4.0, step=0.5
         )
 
-with st.expander("4. Shuttle Loom Job-Work Billing", expanded=True):
+# --- SECTION 4: BILLING & OWN-ACCOUNT COSTING ---
+with st.expander("4. Billing & Costing Details", expanded=True):
     c1, c2 = st.columns(2)
     with c1:
         curr = st.text_input("Currency Symbol", value="₹")
-        billing_mode = st.selectbox(
-            "Billing Basis", ["Rate per Pick", "Rate per Meter"], index=0
-        )
     with c2:
-        if billing_mode == "Rate per Pick":
-            rate_per_pick = st.number_input(
-                "Rate per Pick (₹/pick)",
-                min_value=0.001,
-                value=0.20,
-                step=0.01,
-                format="%.3f",
-            )
-            direct_rate_meter = ppi * rate_per_pick
-        else:
-            direct_rate_meter = st.number_input(
-                "Fixed Rate per Meter", min_value=0.01, value=13.60, step=0.50
-            )
-            rate_per_pick = direct_rate_meter / ppi
-
         daily_cost = st.number_input(
-            "Daily Expense / Loom", min_value=0.0, value=520.0, step=10.0
+            "Daily Shed Expense / Loom", min_value=0.0, value=520.0, step=10.0
         )
 
+    if business_model.startswith("Job-Work"):
+        jc1, jc2 = st.columns(2)
+        with jc1:
+            billing_mode = st.selectbox(
+                "Billing Basis", ["Rate per Pick", "Rate per Meter"], index=0
+            )
+        with jc2:
+            if billing_mode == "Rate per Pick":
+                rate_per_pick = st.number_input(
+                    "Rate per Pick (₹/pick)",
+                    min_value=0.001,
+                    value=0.20,
+                    step=0.01,
+                    format="%.3f",
+                )
+                direct_rate_meter = ppi * rate_per_pick
+            else:
+                direct_rate_meter = st.number_input(
+                    "Fixed Rate per Meter",
+                    min_value=0.01,
+                    value=13.60,
+                    step=0.50,
+                )
+                rate_per_pick = direct_rate_meter / ppi
+        warp_rate_kg = 0.0
+        weft_rate_kg = 0.0
+        sizing_rate_kg = 0.0
+        grey_sell_rate_m = 0.0
+    else:
+        billing_mode = "Own-Account Grey Sale"
+        rate_per_pick = 0.0
+        oc1, oc2 = st.columns(2)
+        with oc1:
+            warp_rate_kg = st.number_input(
+                "Warp Yarn Rate (₹/kg)", min_value=0.0, value=260.0, step=5.0
+            )
+            sizing_rate_kg = st.number_input(
+                "Warping & Sizing Rate (₹/kg)",
+                min_value=0.0,
+                value=28.0,
+                step=2.0,
+            )
+        with oc2:
+            weft_rate_kg = st.number_input(
+                "Weft Yarn Rate (₹/kg)", min_value=0.0, value=290.0, step=5.0
+            )
+            grey_sell_rate_m = st.number_input(
+                "Grey Cloth Selling Price (₹/m)",
+                min_value=0.0,
+                value=58.0,
+                step=1.0,
+            )
+        direct_rate_meter = grey_sell_rate_m
+
+# --- SECTION 5: MERCHANT YARN RECONCILIATION (HISAB) ---
 with st.expander("5. Merchant Yarn Hisab (Reconciliation)", expanded=False):
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -217,8 +267,7 @@ with st.expander("5. Merchant Yarn Hisab (Reconciliation)", expanded=False):
         actual_cloth_wt_kg = st.number_input(
             "Actual Cloth Delivered (kg)", min_value=0.0, value=589.0, step=5.0
         )
-
-# --- CALCULATIONS ---
+# --- CORE CALCULATIONS ---
 YDS_TO_METERS = 0.9144
 LBS_TO_KG = 0.45359237
 YARDS_PER_LB_1NE = 840.0
@@ -304,7 +353,7 @@ weft_kg = weft_lbs * LBS_TO_KG
 total_yarn_lbs = raw_warp_lbs + weft_lbs
 total_yarn_kg = raw_warp_kg + weft_kg
 
-# All 3 GSM Metrics & Cover Factor
+# GSM & Cover Factor
 warp_gsm = (epi / warp_ne) * (1 + (warp_crimp / 100.0)) * 23.25
 weft_gsm = (ppi / weft_ne) * (1 + (weft_crimp / 100.0)) * 23.25
 unsized_gsm = warp_gsm + weft_gsm
@@ -325,6 +374,7 @@ sized_grey_gsm = (
 warp_cf = epi / math.sqrt(warp_ne)
 weft_cf = ppi / math.sqrt(weft_ne)
 cloth_cf = warp_cf + weft_cf - ((warp_cf * weft_cf) / 28.0)
+
 # Production & Schedule
 picks_per_hr = rpm * 60.0 * (eff_pct / 100.0)
 yds_per_hr_1loom = (picks_per_hr / ppi) / 36.0
@@ -348,20 +398,39 @@ shed_gaiting_days = (
 )
 total_delivery_days = weaving_days + shed_gaiting_days
 
-# Billing
-if billing_mode == "Rate per Pick":
-    rate_per_meter = ppi * rate_per_pick
-    billing_note = f"{ppi:g} PPI × {curr} {rate_per_pick:g}/pick"
+# Billing & Own-Account Costing
+shed_daily_cost = daily_cost * num_looms
+total_operating_expense = total_delivery_days * shed_daily_cost
+
+if business_model.startswith("Job-Work"):
+    if billing_mode == "Rate per Pick":
+        rate_per_meter = ppi * rate_per_pick
+        billing_note = f"{ppi:g} PPI × {curr} {rate_per_pick:g}/pick"
+    else:
+        rate_per_meter = direct_rate_meter
+        billing_note = f"Fixed rate ({curr} {rate_per_pick:.4f}/pick equiv.)"
+    raw_material_cost_order = 0.0
+    sizing_cost_order = 0.0
 else:
-    rate_per_meter = direct_rate_meter
-    billing_note = f"Fixed rate ({curr} {rate_per_pick:.4f}/pick equiv.)"
+    rate_per_meter = grey_sell_rate_m
+    raw_material_cost_order = (raw_warp_kg * warp_rate_kg) + (
+        weft_kg * weft_rate_kg
+    )
+    sizing_cost_order = raw_warp_kg * sizing_rate_kg
+    billing_note = f"Grey Sale @ {curr} {grey_sell_rate_m:,.2f}/m"
 
 rate_per_yard = rate_per_meter * YDS_TO_METERS
 gross_revenue_order = order_length_meters * rate_per_meter
 shed_daily_gross_revenue = shed_meters_per_day * rate_per_meter
-shed_daily_cost = daily_cost * num_looms
-total_operating_expense = total_delivery_days * shed_daily_cost
-net_profit_order = gross_revenue_order - total_operating_expense
+total_order_all_costs = (
+    total_operating_expense + raw_material_cost_order + sizing_cost_order
+)
+net_profit_order = gross_revenue_order - total_order_all_costs
+cost_per_meter_produced = (
+    total_order_all_costs / order_length_meters
+    if order_length_meters > 0
+    else 0
+)
 shed_daily_net_profit = shed_daily_gross_revenue - shed_daily_cost
 
 # Hisab Check
@@ -396,11 +465,15 @@ monthly_warp_lbs = raw_warp_lbs * scale_factor
 monthly_weft_lbs = weft_lbs * scale_factor
 monthly_total_yarn_lbs = total_yarn_lbs * scale_factor
 
+monthly_yarn_sizing_cost = (
+    raw_material_cost_order + sizing_cost_order
+) * scale_factor
 monthly_gross_billing = monthly_shed_meters * rate_per_meter
-monthly_operating_cost = working_days_month * shed_daily_cost
+monthly_operating_cost = (
+    working_days_month * shed_daily_cost
+) + monthly_yarn_sizing_cost
 monthly_net_profit = monthly_gross_billing - monthly_operating_cost
-
-# --- KEY HIGHLIGHT CARDS (MOBILE FRIENDLY 2x2 GRID) ---
+# --- KEY HIGHLIGHT CARDS (HIGH CONTRAST FOR MOBILE DARK/LIGHT MODE) ---
 st.divider()
 st.subheader("📊 Production & Financial Snapshot")
 
@@ -428,13 +501,14 @@ with m2:
     st.metric(
         "Order Net Profit",
         f"{curr} {net_profit_order:,.2f}",
-        f"Gross: {curr} {gross_revenue_order:,.2f} ({total_delivery_days:.2f} days)",
+        f"Cost/m: {curr} {cost_per_meter_produced:,.2f} ({total_delivery_days:.2f} days)",
     )
     st.metric(
         f"Monthly Net Profit ({int(num_looms)} Looms)",
         f"{curr} {monthly_net_profit:,.2f}",
         f"{monthly_shed_meters:,.0f} m/mo ({int(working_days_month)} days)",
     )
+
 loom_label = f"{int(num_looms)} LOOM{'S' if num_looms > 1 else ''}"
 beam_word = "beam" if beam_count_used == 1 else "beams"
 
@@ -504,7 +578,6 @@ else:
     )
 
 yarn_bal_label = "Surplus" if net_yarn_balance_kg >= 0 else "Shortage"
-
 report = (
     "===========================================================================\n"
     f"        SHUTTLE POWER LOOM - PRODUCTION, HISAB & CAPACITY REPORT ({loom_label})\n"
@@ -537,13 +610,14 @@ report = (
     f"   • Pure Weaving Time      : {weaving_days:.2f} days\n"
     f"   • Beam Gaiting/Knotting  : {shed_gaiting_days:.2f} days ({beam_count_used} {beam_word} × {gaiting_hrs:g} hrs across {int(num_looms)} looms)\n"
     f"   • TOTAL DELIVERY TIME    : {total_delivery_days:.2f} days (including setup downtime)\n\n"
-    "5. ORDER JOB-WORK BILLING & PROFITABILITY\n"
-    f"   • Billing Basis          : {billing_mode} ({billing_note})\n"
-    f"   • Weaving Rate / Meter   : {curr} {rate_per_meter:,.2f} / meter  ({curr} {rate_per_yard:,.2f} / yard)\n"
-    f"   • Gross Order Billing    : {curr} {gross_revenue_order:,.2f}\n"
-    f"   • Shed Daily Billing     : {curr} {shed_daily_gross_revenue:,.2f} / day (during active weaving)\n"
-    f"   • Est. Operating Cost    : {curr} {total_operating_expense:,.2f} ({total_delivery_days:.2f} days @ {curr} {shed_daily_cost:,.2f}/day)\n"
-    f"   • EST. ORDER NET PROFIT  : {curr} {net_profit_order:,.2f} ({curr} {shed_daily_net_profit:,.2f} / weaving day)\n\n"
+    "5. ORDER BILLING, COSTING & PROFITABILITY\n"
+    f"   • Business Model         : {business_model}\n"
+    f"   • Rate / Selling Price   : {curr} {rate_per_meter:,.2f} / meter  ({billing_note})\n"
+    f"   • Gross Order Revenue    : {curr} {gross_revenue_order:,.2f}\n"
+    f"   • Yarn & Sizing Cost     : {curr} {(raw_material_cost_order + sizing_cost_order):,.2f} (Warp+Weft: {curr} {raw_material_cost_order:,.2f} | Sizing: {curr} {sizing_cost_order:,.2f})\n"
+    f"   • Loom Operating Cost    : {curr} {total_operating_expense:,.2f} ({total_delivery_days:.2f} days @ {curr} {shed_daily_cost:,.2f}/day)\n"
+    f"   • Break-Even Cost / Meter: {curr} {cost_per_meter_produced:,.2f} / meter\n"
+    f"   • EST. ORDER NET PROFIT  : {curr} {net_profit_order:,.2f}\n\n"
     "6. MERCHANT YARN RECONCILIATION (HISAB CHECK)\n"
     f"   • Warp Supplied vs Needed: {supplied_warp_kg:,.2f} kg supplied vs {raw_warp_kg:,.2f} kg needed ({warp_balance_kg:+.2f} kg)\n"
     f"   • Weft Supplied vs Needed: {supplied_weft_kg:,.2f} kg supplied vs {weft_kg:,.2f} kg needed ({weft_balance_kg:+.2f} kg)\n"
@@ -555,8 +629,8 @@ report = (
     f"   • Active Weaving Days    : {net_monthly_weaving_days:.2f} days (after {gaiting_days_1setup:.2f} days beam setup)\n"
     f"   • Monthly Cloth Capacity : {month_cap_str}\n"
     f"   • Monthly Yarn Required  : {month_yarn_str}\n"
-    f"   • Monthly Gross Billing  : {curr} {monthly_gross_billing:,.2f}\n"
-    f"   • Monthly Operating Cost : {curr} {monthly_operating_cost:,.2f} ({working_days_month:g} days @ {curr} {shed_daily_cost:,.2f}/day)\n"
+    f"   • Monthly Gross Revenue  : {curr} {monthly_gross_billing:,.2f}\n"
+    f"   • Monthly Total Cost     : {curr} {monthly_operating_cost:,.2f} (Shed + Yarn/Sizing)\n"
     f"   • EST. MONTHLY NET PROFIT: {curr} {monthly_net_profit:,.2f} / month\n"
     "===========================================================================\n"
 )
@@ -566,6 +640,7 @@ st.code(report, language="text")
 
 csv_row = {
     "Timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    "Business_Model": business_model,
     "Unit_System": unit_system,
     "Order_Mode": order_mode,
     "Construction": fabric_spec_header,
@@ -584,8 +659,12 @@ csv_row = {
     "Sized_Grey_GSM": round(sized_grey_gsm, 2),
     "Active_Looms": int(num_looms),
     "Total_Delivery_Days": round(total_delivery_days, 2),
-    "Rate_Per_Meter": round(rate_per_meter, 2),
-    "Order_Gross_Billing": round(gross_revenue_order, 2),
+    "Rate_Or_Sell_Price_M": round(rate_per_meter, 2),
+    "Break_Even_Cost_M": round(cost_per_meter_produced, 2),
+    "Yarn_And_Sizing_Cost": round(
+        raw_material_cost_order + sizing_cost_order, 2
+    ),
+    "Order_Gross_Revenue": round(gross_revenue_order, 2),
     "Order_Net_Profit": round(net_profit_order, 2),
     "Expected_Cloth_Kg": round(expected_grey_cloth_kg, 2),
     "Actual_Cloth_Kg": round(actual_cloth_wt_kg, 2),
