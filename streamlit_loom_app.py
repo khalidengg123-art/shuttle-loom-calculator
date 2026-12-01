@@ -3,6 +3,7 @@ from datetime import datetime
 import io
 import math
 import streamlit as st
+from supabase import Client, create_client
 
 st.set_page_config(
     page_title="Shuttle Loom Production, Hisab & Capacity Calculator",
@@ -31,11 +32,140 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+
+@st.cache_resource
+def get_supabase_client():
+    try:
+        url = st.secrets["SUPABASE_URL"]
+        key = st.secrets["SUPABASE_KEY"]
+        return create_client(url, key)
+    except Exception:
+        return None
+
+
+supabase = get_supabase_client()
+
+# Default input values stored in session_state so loading a DB record updates all widgets
+DEFAULTS = {
+    "business_model": "Job-Work (Merchant Supplies Yarn)",
+    "unit_system": "Indian (Meters & Kg)",
+    "order_mode": "Target Order Length",
+    "warp_yarn_unit": "Ne (Cotton)",
+    "weft_yarn_unit": "Ne (Cotton)",
+    "warp_raw_val": 40.0,
+    "weft_raw_val": 60.0,
+    "epi": 68.0,
+    "ppi": 68.0,
+    "finished_width_in": 60.0,
+    "order_length_input": 5000.0,
+    "num_beams_target": 5,
+    "num_beams_supplied": 5,
+    "length_per_beam_input": 1091.8,
+    "ends_per_dent": 2,
+    "selvedge_ends": 48,
+    "warp_crimp": 6.0,
+    "weft_crimp": 6.0,
+    "sizing_pct": 10.0,
+    "waste_pct": 3.0,
+    "num_looms": 10,
+    "rpm": 180.0,
+    "eff_pct": 85.0,
+    "hrs_shift": 8.0,
+    "shifts_day": 2,
+    "gaiting_hrs": 4.0,
+    "working_days_month": 26.0,
+    "curr": "₹",
+    "daily_cost": 520.0,
+    "billing_mode": "Rate per Pick",
+    "rate_per_pick": 0.20,
+    "direct_rate_meter": 13.60,
+    "warp_rate_kg": 260.0,
+    "weft_rate_kg": 290.0,
+    "sizing_rate_kg": 28.0,
+    "grey_sell_rate_m": 58.0,
+    "supplied_warp_kg": 355.0,
+    "supplied_weft_kg": 220.0,
+    "actual_cloth_wt_kg": 589.0,
+}
+
+for k, v in DEFAULTS.items():
+    if k not in st.session_state:
+        st.session_state[k] = v
+
 st.title("🧵 Shuttle Power Loom Calculator")
 st.caption(
-    "Production, Job-Work & Own-Account Costing, Yarn Hisab & Monthly Capacity"
+    "Production, Job-Work & Own-Account Costing, Yarn Hisab & Cloud Records"
 )
 
+# --- CLOUD DATABASE: SAVE / LOAD PROGRAMS ---
+with st.expander("💾 Save / Load Saved Programs (Cloud DB)", expanded=False):
+    if supabase is None:
+        st.warning(
+            "Database not connected. Add SUPABASE_URL and SUPABASE_KEY in Streamlit Secrets to enable saving/loading."
+        )
+    else:
+        db_c1, db_c2 = st.columns(2)
+        with db_c1:
+            prog_name_in = st.text_input(
+                "Program / Lot Name", placeholder="e.g. Lot 12 - 40x60 Poplin"
+            )
+            merchant_name_in = st.text_input(
+                "Merchant / Party Name", placeholder="e.g. Sharma Traders"
+            )
+            if st.button("💾 Save Current Record", use_container_width=True):
+                if not prog_name_in.strip():
+                    st.error("Please enter a Program / Lot Name before saving.")
+                else:
+                    payload = {k: st.session_state[k] for k in DEFAULTS}
+                    supabase.table("loom_programs").insert(
+                        {
+                            "program_name": prog_name_in.strip(),
+                            "merchant_name": merchant_name_in.strip() or "-",
+                            "inputs_json": payload,
+                            "summary_text": f"{payload['warp_raw_val']} x {payload['weft_raw_val']} / {payload['epi']}x{payload['ppi']}",
+                        }
+                    ).execute()
+                    st.success(f"Saved '{prog_name_in.strip()}' to database!")
+
+        with db_c2:
+            try:
+                res = (
+                    supabase.table("loom_programs")
+                    .select("id, created_at, program_name, merchant_name, inputs_json")
+                    .order("created_at", desc=True)
+                    .limit(50)
+                    .execute()
+                )
+                records = res.data or []
+            except Exception as e:
+                records = []
+                st.error(f"Could not fetch records: {e}")
+
+            if records:
+                options = {
+                    f"#{r['id']} | {r['program_name']} ({r['merchant_name']})": r
+                    for r in records
+                }
+                selected_label = st.selectbox(
+                    "Select Saved Program", list(options.keys())
+                )
+                b_load, b_del = st.columns(2)
+                with b_load:
+                    if st.button("📂 Load Record", use_container_width=True):
+                        loaded_data = options[selected_label]["inputs_json"]
+                        for k, v in loaded_data.items():
+                            if k in DEFAULTS:
+                                st.session_state[k] = v
+                        st.rerun()
+                with b_del:
+                    if st.button("🗑️ Delete", use_container_width=True):
+                        rec_id = options[selected_label]["id"]
+                        supabase.table("loom_programs").delete().eq(
+                            "id", rec_id
+                        ).execute()
+                        st.rerun()
+            else:
+                st.info("No saved programs yet. Save your first calculation on the left!")
 # --- TOP SETTINGS BAR ---
 business_model = st.radio(
     "Business Model",
@@ -44,6 +174,7 @@ business_model = st.radio(
         "Own-Account (Buy Yarn & Sell Grey Cloth)",
     ],
     horizontal=True,
+    key="business_model",
 )
 
 top_c1, top_c2 = st.columns(2)
@@ -51,13 +182,13 @@ with top_c1:
     unit_system = st.selectbox(
         "Measurement Units",
         ["Indian (Meters & Kg)", "Imperial (Yards & Lbs)"],
-        index=0,
+        key="unit_system",
     )
 with top_c2:
     order_mode = st.selectbox(
         "Program Input Basis",
         ["Target Order Length", "Ready Beams Supplied"],
-        index=0,
+        key="order_mode",
     )
 
 is_indian = unit_system.startswith("Indian")
@@ -69,13 +200,13 @@ with st.expander("1. Buyer / Program Specifications", expanded=True):
         warp_yarn_unit = st.selectbox(
             "Warp Yarn System",
             ["Ne (Cotton)", "Denier (Polyester)"],
-            index=0,
+            key="warp_yarn_unit",
         )
     with yc2:
         weft_yarn_unit = st.selectbox(
             "Weft Yarn System",
             ["Ne (Cotton)", "Denier (Polyester)"],
-            index=0,
+            key="weft_yarn_unit",
         )
 
     warp_is_denier = warp_yarn_unit.startswith("Denier")
@@ -87,23 +218,26 @@ with st.expander("1. Buyer / Program Specifications", expanded=True):
             "Warp Denier (D)" if warp_is_denier else "Warp Count (Ne)"
         )
         warp_raw_val = st.number_input(
-            warp_lbl, min_value=1.0, value=40.0, step=1.0
+            warp_lbl, min_value=1.0, step=1.0, key="warp_raw_val"
         )
         epi = st.number_input(
-            "Ends Per Inch (EPI)", min_value=1.0, value=68.0, step=1.0
+            "Ends Per Inch (EPI)", min_value=1.0, step=1.0, key="epi"
         )
         finished_width_in = st.number_input(
-            "Finished Width (inches)", min_value=1.0, value=60.0, step=1.0
+            "Finished Width (inches)",
+            min_value=1.0,
+            step=1.0,
+            key="finished_width_in",
         )
     with c2:
         weft_lbl = (
             "Weft Denier (D)" if weft_is_denier else "Weft Count (Ne)"
         )
         weft_raw_val = st.number_input(
-            weft_lbl, min_value=1.0, value=60.0, step=1.0
+            weft_lbl, min_value=1.0, step=1.0, key="weft_raw_val"
         )
         ppi = st.number_input(
-            "Picks Per Inch (PPI)", min_value=1.0, value=68.0, step=1.0
+            "Picks Per Inch (PPI)", min_value=1.0, step=1.0, key="ppi"
         )
         if order_mode == "Target Order Length":
             len_lbl = (
@@ -112,16 +246,24 @@ with st.expander("1. Buyer / Program Specifications", expanded=True):
                 else "Order Length (yards)"
             )
             order_length_input = st.number_input(
-                len_lbl, min_value=1.0, value=5000.0, step=100.0
+                len_lbl, min_value=1.0, step=100.0, key="order_length_input"
             )
             num_beams_target = st.number_input(
-                "No. of Beams to Wind", min_value=1, value=5, step=1
+                "No. of Beams to Wind",
+                min_value=1,
+                step=1,
+                key="num_beams_target",
             )
-            num_beams_supplied = 5
-            length_per_beam_input = 1091.8
+            num_beams_supplied = int(st.session_state["num_beams_supplied"])
+            length_per_beam_input = float(
+                st.session_state["length_per_beam_input"]
+            )
         else:
             num_beams_supplied = st.number_input(
-                "No. of Beams Supplied", min_value=1, value=5, step=1
+                "No. of Beams Supplied",
+                min_value=1,
+                step=1,
+                key="num_beams_supplied",
             )
             beam_lbl = (
                 "Length per Beam (meters)"
@@ -129,32 +271,36 @@ with st.expander("1. Buyer / Program Specifications", expanded=True):
                 else "Length per Beam (yards)"
             )
             length_per_beam_input = st.number_input(
-                beam_lbl, min_value=1.0, value=1091.8, step=10.0
+                beam_lbl,
+                min_value=1.0,
+                step=10.0,
+                key="length_per_beam_input",
             )
-            order_length_input = 5000.0
-            num_beams_target = 5
+            order_length_input = float(st.session_state["order_length_input"])
+            num_beams_target = int(st.session_state["num_beams_target"])
+
 # --- SECTION 2: OWNER TECHNICAL SETUP ---
 with st.expander("2. Loom Setup & Allowances (Owner)", expanded=False):
     c1, c2 = st.columns(2)
     with c1:
         ends_per_dent = st.number_input(
-            "Ends Per Dent", min_value=1, value=2, step=1
+            "Ends Per Dent", min_value=1, step=1, key="ends_per_dent"
         )
         warp_crimp = st.number_input(
-            "Warp Crimp (%)", min_value=0.0, value=6.0, step=0.5
+            "Warp Crimp (%)", min_value=0.0, step=0.5, key="warp_crimp"
         )
         sizing_pct = st.number_input(
-            "Sizing Pickup (%)", min_value=0.0, value=10.0, step=0.5
+            "Sizing Pickup (%)", min_value=0.0, step=0.5, key="sizing_pct"
         )
     with c2:
         selvedge_ends = st.number_input(
-            "Total Selvedge Ends", min_value=0, value=48, step=4
+            "Total Selvedge Ends", min_value=0, step=4, key="selvedge_ends"
         )
         weft_crimp = st.number_input(
-            "Weft Crimp (%)", min_value=0.0, value=6.0, step=0.5
+            "Weft Crimp (%)", min_value=0.0, step=0.5, key="weft_crimp"
         )
         waste_pct = st.number_input(
-            "Loom Waste (%)", min_value=0.0, value=3.0, step=0.5
+            "Loom Waste (%)", min_value=0.0, step=0.5, key="waste_pct"
         )
 
 # --- SECTION 3: LOOM SHED & SCHEDULE ---
@@ -162,93 +308,110 @@ with st.expander("3. Shuttle Loom Shed & Schedule", expanded=True):
     c1, c2 = st.columns(2)
     with c1:
         num_looms = st.number_input(
-            "Number of Active Looms", min_value=1, value=10, step=1
+            "Number of Active Looms", min_value=1, step=1, key="num_looms"
         )
         eff_pct = st.number_input(
             "Loom Efficiency (%)",
             min_value=1.0,
             max_value=100.0,
-            value=85.0,
             step=1.0,
+            key="eff_pct",
         )
         shifts_day = st.number_input(
-            "Shifts per Day", min_value=1, value=2, step=1
+            "Shifts per Day", min_value=1, step=1, key="shifts_day"
         )
         working_days_month = st.number_input(
-            "Working Days / Month", min_value=1.0, value=26.0, step=1.0
+            "Working Days / Month",
+            min_value=1.0,
+            step=1.0,
+            key="working_days_month",
         )
     with c2:
         rpm = st.number_input(
-            "Shuttle Loom RPM", min_value=1.0, value=180.0, step=5.0
+            "Shuttle Loom RPM", min_value=1.0, step=5.0, key="rpm"
         )
         hrs_shift = st.number_input(
-            "Hours per Shift", min_value=1.0, value=8.0, step=0.5
+            "Hours per Shift", min_value=1.0, step=0.5, key="hrs_shift"
         )
         gaiting_hrs = st.number_input(
-            "Gaiting/Knotting Hrs/Beam", min_value=0.0, value=4.0, step=0.5
+            "Gaiting/Knotting Hrs/Beam",
+            min_value=0.0,
+            step=0.5,
+            key="gaiting_hrs",
         )
 
 # --- SECTION 4: BILLING & OWN-ACCOUNT COSTING ---
 with st.expander("4. Billing & Costing Details", expanded=True):
     c1, c2 = st.columns(2)
     with c1:
-        curr = st.text_input("Currency Symbol", value="₹")
+        curr = st.text_input("Currency Symbol", key="curr")
     with c2:
         daily_cost = st.number_input(
-            "Daily Shed Expense / Loom", min_value=0.0, value=520.0, step=10.0
+            "Daily Shed Expense / Loom",
+            min_value=0.0,
+            step=10.0,
+            key="daily_cost",
         )
 
     if business_model.startswith("Job-Work"):
         jc1, jc2 = st.columns(2)
         with jc1:
             billing_mode = st.selectbox(
-                "Billing Basis", ["Rate per Pick", "Rate per Meter"], index=0
+                "Billing Basis",
+                ["Rate per Pick", "Rate per Meter"],
+                key="billing_mode",
             )
         with jc2:
             if billing_mode == "Rate per Pick":
                 rate_per_pick = st.number_input(
                     "Rate per Pick (₹/pick)",
                     min_value=0.001,
-                    value=0.20,
                     step=0.01,
                     format="%.3f",
+                    key="rate_per_pick",
                 )
                 direct_rate_meter = ppi * rate_per_pick
             else:
                 direct_rate_meter = st.number_input(
                     "Fixed Rate per Meter",
                     min_value=0.01,
-                    value=13.60,
                     step=0.50,
+                    key="direct_rate_meter",
                 )
                 rate_per_pick = direct_rate_meter / ppi
-        warp_rate_kg = 0.0
-        weft_rate_kg = 0.0
-        sizing_rate_kg = 0.0
-        grey_sell_rate_m = 0.0
+        warp_rate_kg = float(st.session_state["warp_rate_kg"])
+        weft_rate_kg = float(st.session_state["weft_rate_kg"])
+        sizing_rate_kg = float(st.session_state["sizing_rate_kg"])
+        grey_sell_rate_m = float(st.session_state["grey_sell_rate_m"])
     else:
         billing_mode = "Own-Account Grey Sale"
-        rate_per_pick = 0.0
+        rate_per_pick = float(st.session_state["rate_per_pick"])
         oc1, oc2 = st.columns(2)
         with oc1:
             warp_rate_kg = st.number_input(
-                "Warp Yarn Rate (₹/kg)", min_value=0.0, value=260.0, step=5.0
+                "Warp Yarn Rate (₹/kg)",
+                min_value=0.0,
+                step=5.0,
+                key="warp_rate_kg",
             )
             sizing_rate_kg = st.number_input(
                 "Warping & Sizing Rate (₹/kg)",
                 min_value=0.0,
-                value=28.0,
                 step=2.0,
+                key="sizing_rate_kg",
             )
         with oc2:
             weft_rate_kg = st.number_input(
-                "Weft Yarn Rate (₹/kg)", min_value=0.0, value=290.0, step=5.0
+                "Weft Yarn Rate (₹/kg)",
+                min_value=0.0,
+                step=5.0,
+                key="weft_rate_kg",
             )
             grey_sell_rate_m = st.number_input(
                 "Grey Cloth Selling Price (₹/m)",
                 min_value=0.0,
-                value=58.0,
                 step=1.0,
+                key="grey_sell_rate_m",
             )
         direct_rate_meter = grey_sell_rate_m
 
@@ -257,15 +420,24 @@ with st.expander("5. Merchant Yarn Hisab (Reconciliation)", expanded=False):
     c1, c2, c3 = st.columns(3)
     with c1:
         supplied_warp_kg = st.number_input(
-            "Supplied Raw Warp (kg)", min_value=0.0, value=355.0, step=5.0
+            "Supplied Raw Warp (kg)",
+            min_value=0.0,
+            step=5.0,
+            key="supplied_warp_kg",
         )
     with c2:
         supplied_weft_kg = st.number_input(
-            "Supplied Weft Bags (kg)", min_value=0.0, value=220.0, step=5.0
+            "Supplied Weft Bags (kg)",
+            min_value=0.0,
+            step=5.0,
+            key="supplied_weft_kg",
         )
     with c3:
         actual_cloth_wt_kg = st.number_input(
-            "Actual Cloth Delivered (kg)", min_value=0.0, value=589.0, step=5.0
+            "Actual Cloth Delivered (kg)",
+            min_value=0.0,
+            step=5.0,
+            key="actual_cloth_wt_kg",
         )
 # --- CORE CALCULATIONS ---
 YDS_TO_METERS = 0.9144
@@ -480,13 +652,13 @@ st.subheader("📊 Production & Financial Snapshot")
 m1, m2 = st.columns(2)
 with m1:
     st.metric(
-        "Cloth Volume & Phani",
+        "Cloth Volume & Fanny",
         (
             f"{order_length_meters:,.1f} m"
             if is_indian
             else f"{order_length_yds:,.1f} yds"
         ),
-        f"{fanny_count_stockport:.0f}s Phani ({reed_count_dpi:.1f} DPI)",
+        f"{fanny_count_stockport:.0f}s Fanny ({reed_count_dpi:.1f} DPI)",
     )
     st.metric(
         "Total Raw Yarn Needed",
@@ -517,7 +689,7 @@ if is_indian:
         f"{order_length_meters:,.1f} meters ({order_length_yds:,.1f} yards)"
     )
     reed_str = (
-        f"{fanny_count_stockport:.0f}s Phani / {reed_count_dpi:.1f} DPI "
+        f"{fanny_count_stockport:.0f}s Fanny / {reed_count_dpi:.1f} DPI "
         f"({int(ends_per_dent)} ends/dent)"
     )
     beam_str = (
@@ -549,7 +721,7 @@ else:
         f"{order_length_yds:,.1f} yards ({order_length_meters:,.1f} meters)"
     )
     reed_str = (
-        f"{reed_count_dpi:.1f} DPI / {fanny_count_stockport:.0f}s Phani "
+        f"{reed_count_dpi:.1f} DPI / {fanny_count_stockport:.0f}s Fanny "
         f"({int(ends_per_dent)} ends/dent)"
     )
     beam_str = (
@@ -587,7 +759,7 @@ report = (
     f"Cloth Volume   : {order_vol_str}\n"
     "---------------------------------------------------------------------------\n\n"
     "1. REED & WARP BEAM PREPARATION (FOR CURRENT ORDER)\n"
-    f"   • Reed / Phani Needed    : {reed_str}\n"
+    f"   • Reed / Fanny Needed    : {reed_str}\n"
     f"   • Reed Width (Spread)    : {reed_width_in:.2f} inches (incl. {weft_crimp}% weft crimp)\n"
     f"   • Body Warp Ends         : {body_warp_ends:,} ends\n"
     f"   • Total Warp Ends        : {total_warp_ends:,} ends (incl. {int(selvedge_ends)} selvedge)\n"
