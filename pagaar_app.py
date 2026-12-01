@@ -109,7 +109,7 @@ worker_map = {w["worker_name"]: w for w in workers_list}
 rate_map = {r["quality_name"]: r for r in rates_list}
 
 # ==============================================================================
-# TAB 1: DAILY LOOM-WISE TAGGI ENTRY (DAY & NIGHT SHIFT)
+# TAB 1: DAILY LOOM-WISE TAGGI ENTRY (WITH DUPLICATE PROTECTION)
 # ==============================================================================
 with tab_entry:
     st.subheader("Log Loom-Wise Taggi Meters (Shift-Wise)")
@@ -190,6 +190,11 @@ with tab_entry:
             sc2.metric("Total Shift Taggi", f"{total_shift_meters:,.2f} m")
             sc3.metric("Shift Gross Wage", f"₹ {total_shift_wage:,.2f}")
 
+            overwrite_dups = st.checkbox(
+                "⚠️ Overwrite existing entries if this Date + Shift + Loom is already saved",
+                value=False,
+            )
+
             if st.button(
                 "💾 Save Shift Taggi Entries",
                 type="primary",
@@ -200,42 +205,99 @@ with tab_entry:
                         "Please enter Taggi Meters (> 0) for at least one loom."
                     )
                 else:
-                    rows_to_insert = []
-                    for _, row in valid_rows.iterrows():
-                        m_val = float(row["Taggi Meters"])
-                        rows_to_insert.append(
-                            {
-                                "work_date": str(work_date),
-                                "shift_name": shift_name,
-                                "shift_hours": int(shift_hours),
-                                "loom_number": int(row["Loom No."]),
-                                "worker_name": selected_worker,
-                                "quality_name": selected_quality,
-                                "taggi_meters": round(m_val, 2),
-                                "worker_rate_meter": round(rate_m, 4),
-                                "gross_wage": round(m_val * rate_m, 2),
-                            }
-                        )
-                    supabase.table("loom_taggi_logs").insert(
-                        rows_to_insert
-                    ).execute()
-                    st.success(
-                        f"Saved {len(rows_to_insert)} loom entries ({total_shift_meters:,.2f} m | ₹ {total_shift_wage:,.2f}) for {selected_worker}!"
+                    loom_nums = [
+                        int(r["Loom No."]) for _, r in valid_rows.iterrows()
+                    ]
+                    existing = (
+                        supabase.table("loom_taggi_logs")
+                        .select("id, loom_number, worker_name, taggi_meters")
+                        .eq("work_date", str(work_date))
+                        .eq("shift_name", shift_name)
+                        .in_("loom_number", loom_nums)
+                        .execute()
+                        .data
+                        or []
                     )
 
+                    if existing and not overwrite_dups:
+                        dup_list = ", ".join(
+                            f"Loom {e['loom_number']} ({e['worker_name']}: {e['taggi_meters']}m)"
+                            for e in existing
+                        )
+                        st.error(
+                            f"Duplicate blocked! Already saved for {work_date} ({shift_name}): {dup_list}. "
+                            "Check the 'Overwrite existing entries' box above if you want to replace them."
+                        )
+                    else:
+                        if existing and overwrite_dups:
+                            existing_ids = [e["id"] for e in existing]
+                            supabase.table("loom_taggi_logs").delete().in_(
+                                "id", existing_ids
+                            ).execute()
+
+                        rows_to_insert = []
+                        for _, row in valid_rows.iterrows():
+                            m_val = float(row["Taggi Meters"])
+                            rows_to_insert.append(
+                                {
+                                    "work_date": str(work_date),
+                                    "shift_name": shift_name,
+                                    "shift_hours": int(shift_hours),
+                                    "loom_number": int(row["Loom No."]),
+                                    "worker_name": selected_worker,
+                                    "quality_name": selected_quality,
+                                    "taggi_meters": round(m_val, 2),
+                                    "worker_rate_meter": round(rate_m, 4),
+                                    "gross_wage": round(m_val * rate_m, 2),
+                                }
+                            )
+                        supabase.table("loom_taggi_logs").insert(
+                            rows_to_insert
+                        ).execute()
+                        action_word = (
+                            "Overwrote & saved" if existing else "Saved"
+                        )
+                        st.success(
+                            f"{action_word} {len(rows_to_insert)} loom entries ({total_shift_meters:,.2f} m | ₹ {total_shift_wage:,.2f}) for {selected_worker}!"
+                        )
+    # --- SEARCH & INLINE EDIT EXISTING SHIFT RECORDS ---
     st.divider()
-    st.markdown("**Recent Shift Logs (View / Delete Mistakes)**")
-    recent_logs = (
+    st.subheader("🔍 Search, Edit or Delete Existing Shift Records")
+
+    fc1, fc2, fc3 = st.columns(3)
+    with fc1:
+        filter_date = st.date_input(
+            "Filter by Date", value=date.today(), key="filter_log_date"
+        )
+    with fc2:
+        filter_worker = st.selectbox(
+            "Filter by Worker",
+            ["All Workers"] + worker_names,
+            key="filter_log_worker",
+        )
+    with fc3:
+        filter_shift = st.selectbox(
+            "Filter by Shift",
+            ["All Shifts", "Day Shift (Morning)", "Night Shift"],
+            key="filter_log_shift",
+        )
+
+    q = (
         supabase.table("loom_taggi_logs")
         .select("*")
-        .order("id", desc=True)
-        .limit(30)
-        .execute()
-        .data
-        or []
+        .eq("work_date", str(filter_date))
     )
-    if recent_logs:
-        logs_df = pd.DataFrame(recent_logs)[
+    if filter_worker != "All Workers":
+        q = q.eq("worker_name", filter_worker)
+    if filter_shift != "All Shifts":
+        q = q.eq("shift_name", filter_shift)
+
+    matched_logs = q.order("loom_number").execute().data or []
+
+    if not matched_logs:
+        st.info("No shift records found for this filter.")
+    else:
+        edit_df = pd.DataFrame(matched_logs)[
             [
                 "id",
                 "work_date",
@@ -244,25 +306,68 @@ with tab_entry:
                 "worker_name",
                 "quality_name",
                 "taggi_meters",
+                "worker_rate_meter",
                 "gross_wage",
             ]
         ]
-        st.dataframe(logs_df, use_container_width=True, hide_index=True)
+        updated_logs_df = st.data_editor(
+            edit_df,
+            hide_index=True,
+            use_container_width=True,
+            disabled=[
+                "id",
+                "work_date",
+                "shift_name",
+                "quality_name",
+                "worker_rate_meter",
+                "gross_wage",
+            ],
+            column_config={
+                "worker_name": st.column_config.SelectboxColumn(
+                    "Worker Name", options=worker_names
+                ),
+                "taggi_meters": st.column_config.NumberColumn(
+                    "Taggi Meters", min_value=0.0, step=0.5, format="%.2f"
+                ),
+            },
+            key="edit_existing_logs_table",
+        )
 
-        del_c1, del_c2 = st.columns([2, 1])
-        with del_c1:
-            del_log_id = st.selectbox(
-                "Select Log ID to Delete",
-                [r["id"] for r in recent_logs],
-                format_func=lambda x: f"ID #{x}",
-            )
-        with del_c2:
-            st.write("")
-            if st.button("🗑️ Delete Log Entry", use_container_width=True):
-                supabase.table("loom_taggi_logs").delete().eq(
-                    "id", del_log_id
-                ).execute()
+        ec_save, ec_del = st.columns(2)
+        with ec_save:
+            if st.button(
+                "🔄 Save Edits (Overwrite Rows)", use_container_width=True
+            ):
+                for _, r in updated_logs_df.iterrows():
+                    new_m = float(r["taggi_meters"])
+                    rate_val = float(r["worker_rate_meter"])
+                    supabase.table("loom_taggi_logs").update(
+                        {
+                            "loom_number": int(r["loom_number"]),
+                            "worker_name": r["worker_name"],
+                            "taggi_meters": round(new_m, 2),
+                            "gross_wage": round(new_m * rate_val, 2),
+                        }
+                    ).eq("id", int(r["id"])).execute()
+                st.success("Updated existing shift entries in database!")
                 st.rerun()
+
+        with ec_del:
+            del_col1, del_col2 = st.columns([2, 1])
+            with del_col1:
+                del_log_id = st.selectbox(
+                    "Row ID to Delete",
+                    [r["id"] for r in matched_logs],
+                    format_func=lambda x: f"ID #{x}",
+                    label_visibility="collapsed",
+                )
+            with del_col2:
+                if st.button("🗑️ Delete", use_container_width=True):
+                    supabase.table("loom_taggi_logs").delete().eq(
+                        "id", del_log_id
+                    ).execute()
+                    st.rerun()
+
 # ==============================================================================
 # TAB 2: MID-WEEK ADVANCE (KHARCHI / UPAD) LEDGER
 # ==============================================================================
