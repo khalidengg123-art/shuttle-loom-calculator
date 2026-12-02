@@ -10,7 +10,6 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# High-contrast, large-touch-target mobile styling for non-technical users
 st.markdown(
     """
     <style>
@@ -50,12 +49,11 @@ def get_supabase():
 supabase = get_supabase()
 
 st.title("🧵 Simple Shed Pagaar")
-st.caption("Easy Daily Taggi Entry, Cash Advance & Weekly Worker Payout")
+st.caption("Fast Daily Taggi Entry, Instant Worker Balance & Weekly Payout")
 
 if supabase is None:
     st.stop()
 
-# Shed Admin PIN Lock (reads SHED_PIN from Streamlit Secrets)
 required_pin = st.secrets.get("SHED_PIN", "")
 if required_pin:
     if not st.session_state.get("simple_pin_ok", False):
@@ -68,7 +66,6 @@ if required_pin:
                 st.error("Wrong PIN. Please try again.")
         st.stop()
 
-# Persistent confirmation message banner
 if "simple_flash" in st.session_state:
     st.success(st.session_state.pop("simple_flash"))
 
@@ -163,35 +160,36 @@ active_worker_names = [w["worker_name"] for w in active_workers]
 all_worker_map = {w["worker_name"]: w for w in all_workers}
 rate_map = {r["quality_name"]: r for r in rates_list}
 
-# --- BIG 3-OPTION NAVIGATION (NO TABS) ---
+today = date.today()
+cur_week_start = today - timedelta(days=today.weekday())
+cur_week_end = cur_week_start + timedelta(days=6)
+
 action_mode = st.radio(
     "👇 Tap What You Want To Do:",
     [
-        "📝 1. Enter Today's Taggi & Advance",
+        "📝 1. Enter Taggi & Advance",
         "💰 2. Check Weekly Pagaar & Pay Slips",
-        "⚙️ 3. Add New Worker or Fabric Rate",
+        "⚙️ 3. Add Worker or Fabric Rate",
     ],
     horizontal=True,
 )
 st.divider()
 
 # ==============================================================================
-# MODE 1: SIMPLE DAILY TAGGI ENTRY + QUICK ADVANCE + TODAY'S LOGS
+# MODE 1: DAILY TAGGI ENTRY + LIVE WORKER BALANCE + WORKER-BASED SEARCH
 # ==============================================================================
 if action_mode.startswith("📝"):
     if not active_worker_names or not rate_map:
         st.warning(
-            "No workers or fabric rates found yet. Tap '⚙️ 3. Add New Worker or Fabric Rate' above first."
+            "No workers or fabric rates found yet. Tap '⚙️ 3. Add Worker or Fabric Rate' above first."
         )
     else:
-        st.subheader("Step A: Enter Loom Taggi Meters")
-
         c1, c2 = st.columns(2)
         with c1:
-            work_date = st.date_input("Date", value=date.today())
             selected_worker = st.selectbox(
-                "Weaver Name (Regular or Badli)", active_worker_names
+                "👷 Select Weaver (Regular or Badli)", active_worker_names
             )
+            work_date = st.date_input("📅 Date", value=today)
             default_looms = (
                 all_worker_map[selected_worker].get("default_looms") or "1-8"
             )
@@ -200,14 +198,50 @@ if action_mode.startswith("📝"):
             )
         with c2:
             shift_name = st.selectbox(
-                "Shift", ["Day Shift (Morning)", "Night Shift"]
+                "🌗 Shift", ["Day Shift (Morning)", "Night Shift"]
             )
-            shift_hours = st.selectbox("Shift Hours", [8, 12], index=0)
             selected_quality = st.selectbox(
-                "Cloth Quality", list(rate_map.keys())
+                "🧵 Cloth Quality", list(rate_map.keys())
             )
             rate_m = float(rate_map[selected_quality]["rate_per_meter"])
             st.info(f"Wage Rate: **₹ {rate_m:.2f} per meter**")
+
+        # --- LIVE CURRENT-WEEK RUNNING BALANCE FOR SELECTED WORKER ---
+        w_cur_logs = (
+            supabase.table("loom_taggi_logs")
+            .select("taggi_meters, gross_wage")
+            .eq("worker_name", selected_worker)
+            .gte("work_date", str(cur_week_start))
+            .lte("work_date", str(cur_week_end))
+            .execute()
+            .data
+            or []
+        )
+        w_cur_advs = (
+            supabase.table("worker_advances")
+            .select("amount")
+            .eq("worker_name", selected_worker)
+            .gte("advance_date", str(cur_week_start))
+            .lte("advance_date", str(cur_week_end))
+            .execute()
+            .data
+            or []
+        )
+        wk_m = sum(float(x["taggi_meters"]) for x in w_cur_logs)
+        wk_gross = sum(float(x["gross_wage"]) for x in w_cur_logs)
+        wk_adv = sum(float(x["amount"]) for x in w_cur_advs)
+        wk_net = round(wk_gross - wk_adv, 2)
+
+        st.markdown(
+            f"**📊 {selected_worker}'s Running Total This Week ({cur_week_start} to {cur_week_end}):**"
+        )
+        b1, b2, b3 = st.columns(3)
+        b1.metric("Week Meters", f"{wk_m:,.2f} m")
+        b2.metric("Advance Taken", f"₹ {wk_adv:,.2f}")
+        b3.metric("Net Payable So Far", f"₹ {wk_net:,.2f}")
+
+        st.divider()
+        st.subheader("Step A: Enter Loom Taggi Meters")
 
         parsed_looms, ignored = parse_loom_list(loom_range_in)
         if ignored:
@@ -216,9 +250,6 @@ if action_mode.startswith("📝"):
         if not parsed_looms:
             st.error("Please enter valid loom numbers like 1-8.")
         else:
-            st.markdown(
-                f"**Type Taggi Meters for {selected_worker} ({len(parsed_looms)} Looms):**"
-            )
             grid_df = pd.DataFrame(
                 {
                     "Loom No.": parsed_looms,
@@ -248,11 +279,11 @@ if action_mode.startswith("📝"):
             tot_rs = tot_m * rate_m
 
             m1, m2 = st.columns(2)
-            m1.metric("Total Meters Entered", f"{tot_m:,.2f} m")
-            m2.metric("Shift Earnings", f"₹ {tot_rs:,.2f}")
+            m1.metric("New Meters Entered", f"{tot_m:,.2f} m")
+            m2.metric("New Shift Earnings", f"₹ {tot_rs:,.2f}")
 
             allow_overwrite = st.checkbox(
-                "Replace old entry if this Loom + Shift was already saved today",
+                "Replace old entry if this Loom + Shift was already saved on this date",
                 value=False,
             )
 
@@ -284,7 +315,7 @@ if action_mode.startswith("📝"):
                             for e in existing
                         )
                         st.error(
-                            f"Already saved for {work_date} ({shift_name}): {dups}. Tick the 'Replace old entry' box above if you want to overwrite."
+                            f"Already saved for {work_date} ({shift_name}): {dups}. Tick 'Replace old entry' above to overwrite."
                         )
                     else:
                         rows_upsert = []
@@ -294,7 +325,7 @@ if action_mode.startswith("📝"):
                                 {
                                     "work_date": str(work_date),
                                     "shift_name": shift_name,
-                                    "shift_hours": int(shift_hours),
+                                    "shift_hours": 8,
                                     "loom_number": int(r["Loom No."]),
                                     "worker_name": selected_worker,
                                     "quality_name": selected_quality,
@@ -311,14 +342,17 @@ if action_mode.startswith("📝"):
                             f"Saved {tot_m:,.2f} meters (₹ {tot_rs:,.2f}) for {selected_worker}!"
                         )
                         st.rerun()
-        # --- STEP B: QUICK CASH ADVANCE (KHARCHI) ON SAME SCREEN ---
+        # --- STEP B: QUICK CASH ADVANCE (KHARCHI) ---
         st.divider()
         st.subheader("Step B: Give Cash Advance / Kharchi (Optional)")
 
         ac1, ac2, ac3 = st.columns(3)
         with ac1:
             adv_worker = st.selectbox(
-                "Worker Taking Cash", active_worker_names, key="s_adv_w"
+                "Worker Taking Cash",
+                active_worker_names,
+                index=active_worker_names.index(selected_worker),
+                key="s_adv_w",
             )
         with ac2:
             adv_amt = st.number_input(
@@ -341,106 +375,115 @@ if action_mode.startswith("📝"):
             )
             st.rerun()
 
-        # --- STEP C: CHECK OR FIX ENTRIES FOR SELECTED DATE ---
+        # --- STEP C: SEARCH & FIX SAVED ENTRIES BY WORKER NAME (NO DATE PICKING NEEDED) ---
         st.divider()
-        with st.expander(
-            f"📋 View / Fix Saved Entries for {work_date}", expanded=False
-        ):
-            day_logs = (
-                supabase.table("loom_taggi_logs")
-                .select("*")
-                .eq("work_date", str(work_date))
-                .order("shift_name")
-                .order("loom_number")
-                .execute()
-                .data
-                or []
-            )
-            if not day_logs:
-                st.info(f"No entries saved yet for {work_date}.")
-            else:
-                d_df = pd.DataFrame(day_logs)[
-                    [
-                        "id",
-                        "shift_name",
-                        "loom_number",
-                        "worker_name",
-                        "taggi_meters",
-                        "worker_rate_meter",
-                        "gross_wage",
-                    ]
-                ]
-                edited_day = st.data_editor(
-                    d_df,
-                    hide_index=True,
-                    use_container_width=True,
-                    disabled=[
-                        "id",
-                        "shift_name",
-                        "loom_number",
-                        "worker_rate_meter",
-                        "gross_wage",
-                    ],
-                    column_config={
-                        "worker_name": st.column_config.SelectboxColumn(
-                            "Weaver", options=active_worker_names
-                        ),
-                        "taggi_meters": st.column_config.NumberColumn(
-                            "Meters", min_value=0.0, step=0.5, format="%.2f"
-                        ),
-                    },
-                    key="simple_day_edit",
-                )
-                b1, b2 = st.columns(2)
-                with b1:
-                    if st.button(
-                        "🔄 Update Corrected Meters", use_container_width=True
-                    ):
-                        for _, r in edited_day.iterrows():
-                            nm = float(r["taggi_meters"])
-                            rv = float(r["worker_rate_meter"])
-                            supabase.table("loom_taggi_logs").update(
-                                {
-                                    "worker_name": r["worker_name"],
-                                    "taggi_meters": round(nm, 2),
-                                    "gross_wage": round(nm * rv, 2),
-                                }
-                            ).eq("id", int(r["id"])).execute()
-                        st.session_state["simple_flash"] = (
-                            "Updated saved meters!"
-                        )
-                        st.rerun()
-                with b2:
-                    del_id = st.selectbox(
-                        "Pick ID to Remove",
-                        [r["id"] for r in day_logs],
-                        format_func=lambda x: f"Delete Row #{x}",
-                        label_visibility="collapsed",
-                    )
-                    if st.button("🗑️ Delete Row", use_container_width=True):
-                        supabase.table("loom_taggi_logs").delete().eq(
-                            "id", del_id
-                        ).execute()
-                        st.session_state["simple_flash"] = (
-                            f"Deleted row #{del_id}."
-                        )
-                        st.rerun()
+        st.subheader("🔍 Search & Fix Saved Entries by Weaver Name")
 
+        search_worker = st.selectbox(
+            "Filter Saved Entries by Weaver",
+            [selected_worker, "All Weavers"]
+            + [w for w in active_worker_names if w != selected_worker],
+            key="search_by_worker_box",
+        )
+
+        q_logs = supabase.table("loom_taggi_logs").select("*")
+        if search_worker != "All Weavers":
+            q_logs = q_logs.eq("worker_name", search_worker)
+        worker_recent_logs = (
+            q_logs.order("work_date", desc=True)
+            .order("id", desc=True)
+            .limit(40)
+            .execute()
+            .data
+            or []
+        )
+
+        if not worker_recent_logs:
+            st.info(f"No saved entries found for {search_worker}.")
+        else:
+            d_df = pd.DataFrame(worker_recent_logs)[
+                [
+                    "id",
+                    "work_date",
+                    "shift_name",
+                    "loom_number",
+                    "worker_name",
+                    "taggi_meters",
+                    "worker_rate_meter",
+                    "gross_wage",
+                ]
+            ]
+            edited_day = st.data_editor(
+                d_df,
+                hide_index=True,
+                use_container_width=True,
+                disabled=[
+                    "id",
+                    "work_date",
+                    "shift_name",
+                    "loom_number",
+                    "worker_rate_meter",
+                    "gross_wage",
+                ],
+                column_config={
+                    "worker_name": st.column_config.SelectboxColumn(
+                        "Weaver", options=active_worker_names
+                    ),
+                    "taggi_meters": st.column_config.NumberColumn(
+                        "Meters", min_value=0.0, step=0.5, format="%.2f"
+                    ),
+                },
+                key="simple_worker_edit",
+            )
+            b1, b2 = st.columns(2)
+            with b1:
+                if st.button(
+                    "🔄 Save Meter Corrections", use_container_width=True
+                ):
+                    for _, r in edited_day.iterrows():
+                        nm = float(r["taggi_meters"])
+                        rv = float(r["worker_rate_meter"])
+                        supabase.table("loom_taggi_logs").update(
+                            {
+                                "worker_name": r["worker_name"],
+                                "taggi_meters": round(nm, 2),
+                                "gross_wage": round(nm * rv, 2),
+                            }
+                        ).eq("id", int(r["id"])).execute()
+                    st.session_state["simple_flash"] = (
+                        "Updated saved entries!"
+                    )
+                    st.rerun()
+            with b2:
+                del_id = st.selectbox(
+                    "Pick Row ID to Delete",
+                    [r["id"] for r in worker_recent_logs],
+                    format_func=lambda x: f"Delete Row #{x}",
+                    label_visibility="collapsed",
+                )
+                if st.button("🗑️ Delete Selected Row", use_container_width=True):
+                    supabase.table("loom_taggi_logs").delete().eq(
+                        "id", del_id
+                    ).execute()
+                    st.session_state["simple_flash"] = (
+                        f"Deleted row #{del_id}."
+                    )
+                    st.rerun()
 # ==============================================================================
-# MODE 2: SIMPLE WEEKLY PAGAAR SHEET
+# MODE 2: WEEKLY PAGAAR SHEET (AUTO-LOADED + WORKER FILTER + WHATSAPP SLIP)
 # ==============================================================================
 elif action_mode.startswith("💰"):
     st.subheader("Weekly Worker Payout Sheet")
 
-    today = date.today()
-    def_start = today - timedelta(days=today.weekday())
-    def_end = def_start + timedelta(days=6)
-
-    wc1, wc2 = st.columns(2)
+    wc1, wc2, wc3 = st.columns(3)
     with wc1:
-        w_start = st.date_input("From Date", value=def_start)
+        w_start = st.date_input("From Date", value=cur_week_start)
     with wc2:
-        w_end = st.date_input("To Date", value=def_end)
+        w_end = st.date_input("To Date", value=cur_week_end)
+    with wc3:
+        filter_w_pagaar = st.selectbox(
+            "Filter by Weaver", ["All Weavers"] + active_worker_names
+        )
 
     if w_start > w_end:
         st.error("'From Date' must be before 'To Date'.")
@@ -453,6 +496,16 @@ elif action_mode.startswith("💰"):
         else:
             logs_df = pd.DataFrame(logs)
             advs_df = pd.DataFrame(advs)
+
+            if filter_w_pagaar != "All Weavers":
+                if not logs_df.empty:
+                    logs_df = logs_df[
+                        logs_df["worker_name"] == filter_w_pagaar
+                    ]
+                if not advs_df.empty:
+                    advs_df = advs_df[
+                        advs_df["worker_name"] == filter_w_pagaar
+                    ]
 
             active_looms = (
                 sorted(logs_df["loom_number"].unique().tolist())
@@ -474,95 +527,111 @@ elif action_mode.startswith("💰"):
                 )
             )
 
-            rows = []
-            neg_list = []
-            for wn in workers_in_week:
-                if not logs_df.empty:
-                    wl = logs_df[logs_df["worker_name"] == wn]
-                    m_tot = float(wl["taggi_meters"].sum())
-                    g_pay = float(wl["gross_wage"].sum())
-                    looms_txt = ", ".join(
-                        str(x)
-                        for x in sorted(wl["loom_number"].unique().tolist())
+            if not workers_in_week:
+                st.info(
+                    f"No entries found for {filter_w_pagaar} in this date range."
+                )
+            else:
+                rows = []
+                neg_list = []
+                for wn in workers_in_week:
+                    if not logs_df.empty:
+                        wl = logs_df[logs_df["worker_name"] == wn]
+                        m_tot = float(wl["taggi_meters"].sum())
+                        g_pay = float(wl["gross_wage"].sum())
+                        looms_txt = ", ".join(
+                            str(x)
+                            for x in sorted(
+                                wl["loom_number"].unique().tolist()
+                            )
+                        )
+                    else:
+                        m_tot, g_pay, looms_txt = 0.0, 0.0, "-"
+
+                    if not advs_df.empty:
+                        a_tot = float(
+                            advs_df[advs_df["worker_name"] == wn][
+                                "amount"
+                            ].sum()
+                        )
+                    else:
+                        a_tot = 0.0
+
+                    net_pay = round(g_pay - a_tot, 2)
+                    if net_pay < 0:
+                        neg_list.append(f"{wn} (₹ {net_pay:,.2f})")
+
+                    rows.append(
+                        {
+                            "Weaver Name": wn,
+                            "Looms": looms_txt,
+                            "Total Meters": round(m_tot, 2),
+                            "Earned Wage (₹)": round(g_pay, 2),
+                            "Advance Cut (₹)": round(a_tot, 2),
+                            "Net Cash to Pay (₹)": net_pay,
+                        }
                     )
-                else:
-                    m_tot, g_pay, looms_txt = 0.0, 0.0, "-"
 
-                if not advs_df.empty:
-                    a_tot = float(
-                        advs_df[advs_df["worker_name"] == wn]["amount"].sum()
+                out_df = pd.DataFrame(rows)
+
+                if neg_list:
+                    st.warning(
+                        f"⚠️ Advance is more than earned wage for: {', '.join(neg_list)}"
                     )
-                else:
-                    a_tot = 0.0
 
-                net_pay = round(g_pay - a_tot, 2)
-                if net_pay < 0:
-                    neg_list.append(f"{wn} (₹ {net_pay:,.2f})")
-
-                rows.append(
-                    {
-                        "Weaver Name": wn,
-                        "Looms": looms_txt,
-                        "Total Meters": round(m_tot, 2),
-                        "Earned Wage (₹)": round(g_pay, 2),
-                        "Advance Cut (₹)": round(a_tot, 2),
-                        "Net Cash to Pay (₹)": net_pay,
-                    }
+                sm1, sm2 = st.columns(2)
+                sm1.metric(
+                    "Total Cloth Woven",
+                    f"{out_df['Total Meters'].sum():,.2f} m",
+                    f"{len(active_looms)} Looms | {len(workers_in_week)} Weavers",
+                )
+                sm2.metric(
+                    "Total Cash to Pay",
+                    f"₹ {out_df['Net Cash to Pay (₹)'].sum():,.2f}",
+                    f"Earned: ₹ {out_df['Earned Wage (₹)'].sum():,.2f} | Advance: ₹ {out_df['Advance Cut (₹)'].sum():,.2f}",
                 )
 
-            out_df = pd.DataFrame(rows)
+                st.dataframe(out_df, use_container_width=True, hide_index=True)
 
-            if neg_list:
-                st.warning(
-                    f"⚠️ Advance is more than earned wage for: {', '.join(neg_list)}"
-                )
+                # One-Tap WhatsApp Copyable Pay Slip Message
+                slips = [
+                    f"*WEEKLY PAGAAR ({w_start} to {w_end})*",
+                    "--------------------------------",
+                ]
+                for r in rows:
+                    slips.extend(
+                        [
+                            f"👷 *{r['Weaver Name']}* (Looms: {r['Looms']})",
+                            f"   Meters: {r['Total Meters']:,.2f} m | Wage: ₹ {r['Earned Wage (₹)']:,.2f}",
+                            f"   Advance: -₹ {r['Advance Cut (₹)']:,.2f} | *NET PAY: ₹ {r['Net Cash to Pay (₹)']:,.2f}*",
+                            "--------------------------------",
+                        ]
+                    )
+                whatsapp_msg = "\n".join(slips)
 
-            sm1, sm2 = st.columns(2)
-            sm1.metric(
-                "Total Cloth Woven",
-                f"{out_df['Total Meters'].sum():,.2f} m",
-                f"{len(active_looms)} Looms | {len(workers_in_week)} Workers",
-            )
-            sm2.metric(
-                "Total Cash Required",
-                f"₹ {out_df['Net Cash to Pay (₹)'].sum():,.2f}",
-                f"Earned: ₹ {out_df['Earned Wage (₹)'].sum():,.2f} | Advance: ₹ {out_df['Advance Cut (₹)'].sum():,.2f}",
-            )
+                with st.expander(
+                    "📲 Copy Pay Slip for WhatsApp", expanded=False
+                ):
+                    st.code(whatsapp_msg, language="text")
 
-            st.dataframe(out_df, use_container_width=True, hide_index=True)
+                d1, d2 = st.columns(2)
+                with d1:
+                    st.download_button(
+                        "⬇️ Download Excel Sheet (.csv)",
+                        data=out_df.to_csv(index=False).encode("utf-8-sig"),
+                        file_name=f"simple_pagaar_{w_start}_{w_end}.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
+                with d2:
+                    st.download_button(
+                        "⬇️ Download Pay Slips (.txt)",
+                        data=whatsapp_msg.encode("utf-8"),
+                        file_name=f"payslips_{w_start}_{w_end}.txt",
+                        mime="text/plain",
+                        use_container_width=True,
+                    )
 
-            slips = [
-                "====================================================",
-                f"   WORKER PAY SLIPS ({w_start} to {w_end})",
-                "====================================================",
-            ]
-            for r in rows:
-                slips.extend(
-                    [
-                        f"Name   : {r['Weaver Name']}  (Looms: {r['Looms']})",
-                        f"Meters : {r['Total Meters']:,.2f} m  |  Earned: ₹ {r['Earned Wage (₹)']:,.2f}",
-                        f"Advance: - ₹ {r['Advance Cut (₹)']:,.2f}  |  NET PAY: ₹ {r['Net Cash to Pay (₹)']:,.2f}",
-                        "----------------------------------------------------",
-                    ]
-                )
-
-            d1, d2 = st.columns(2)
-            with d1:
-                st.download_button(
-                    "⬇️ Download Excel Sheet (.csv)",
-                    data=out_df.to_csv(index=False).encode("utf-8-sig"),
-                    file_name=f"simple_pagaar_{w_start}_{w_end}.csv",
-                    mime="text/csv",
-                    use_container_width=True,
-                )
-            with d2:
-                st.download_button(
-                    "⬇️ Download Pay Slips (.txt)",
-                    data="\n".join(slips).encode("utf-8"),
-                    file_name=f"payslips_{w_start}_{w_end}.txt",
-                    mime="text/plain",
-                    use_container_width=True,
-                )
 # ==============================================================================
 # MODE 3: SIMPLE SETUP (ADD WORKER OR FABRIC RATE)
 # ==============================================================================
