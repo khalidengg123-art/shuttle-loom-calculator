@@ -425,35 +425,6 @@ if action_mode.startswith("📝"):
                             f"Deleted row #{del_id}."
                         )
                         st.rerun()
-        # --- STEP B: QUICK CASH ADVANCE (KHARCHI) ON SAME SCREEN ---
-        st.divider()
-        st.subheader("Step B: Give Cash Advance / Kharchi (Optional)")
-
-        ac1, ac2, ac3 = st.columns(3)
-        with ac1:
-            adv_worker = st.selectbox(
-                "Worker Taking Cash", active_worker_names, key="s_adv_w"
-            )
-        with ac2:
-            adv_amt = st.number_input(
-                "Cash Amount (₹)", min_value=1.0, value=500.0, step=100.0
-            )
-        with ac3:
-            adv_note = st.text_input("Note (Optional)", value="Kharchi")
-
-        if st.button("💸 SAVE CASH ADVANCE", use_container_width=True):
-            supabase.table("worker_advances").insert(
-                {
-                    "advance_date": str(work_date),
-                    "worker_name": adv_worker,
-                    "amount": round(float(adv_amt), 2),
-                    "remarks": adv_note.strip() or "Kharchi",
-                }
-            ).execute()
-            st.session_state["simple_flash"] = (
-                f"Saved ₹ {adv_amt:,.2f} cash advance for {adv_worker}!"
-            )
-            st.rerun()
 
         # --- STEP C: CHECK OR FIX ENTRIES FOR SELECTED DATE ---
         st.divider()
