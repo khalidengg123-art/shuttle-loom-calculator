@@ -206,13 +206,14 @@ if action_mode.startswith("📝"):
             rate_m = float(rate_map[selected_quality]["rate_per_meter"])
             st.info(f"Wage Rate: **₹ {rate_m:.2f} per meter**")
 
-        # --- LIVE CURRENT-WEEK RUNNING BALANCE FOR SELECTED WORKER ---
+        # --- LIVE RUNNING BALANCE (INCLUDES LAST 14 DAYS SO RECENT WORK NEVER HIDES) ---
+        recent_cutoff = today - timedelta(days=14)
         w_cur_logs = (
             supabase.table("loom_taggi_logs")
-            .select("taggi_meters, gross_wage")
+            .select("work_date, taggi_meters, gross_wage")
             .eq("worker_name", selected_worker)
-            .gte("work_date", str(cur_week_start))
-            .lte("work_date", str(cur_week_end))
+            .gte("work_date", str(recent_cutoff))
+            .order("work_date", desc=True)
             .execute()
             .data
             or []
@@ -221,8 +222,7 @@ if action_mode.startswith("📝"):
             supabase.table("worker_advances")
             .select("amount")
             .eq("worker_name", selected_worker)
-            .gte("advance_date", str(cur_week_start))
-            .lte("advance_date", str(cur_week_end))
+            .gte("advance_date", str(recent_cutoff))
             .execute()
             .data
             or []
@@ -231,14 +231,16 @@ if action_mode.startswith("📝"):
         wk_gross = sum(float(x["gross_wage"]) for x in w_cur_logs)
         wk_adv = sum(float(x["amount"]) for x in w_cur_advs)
         wk_net = round(wk_gross - wk_adv, 2)
+        last_dt = w_cur_logs[0]["work_date"] if w_cur_logs else "No recent work"
 
         st.markdown(
-            f"**📊 {selected_worker}'s Running Total This Week ({cur_week_start} to {cur_week_end}):**"
+            f"**📊 {selected_worker}'s Recent Summary (Last 14 Days | Last Worked: `{last_dt}`):**"
         )
         b1, b2, b3 = st.columns(3)
-        b1.metric("Week Meters", f"{wk_m:,.2f} m")
+        b1.metric("Total Meters", f"{wk_m:,.2f} m")
         b2.metric("Advance Taken", f"₹ {wk_adv:,.2f}")
-        b3.metric("Net Payable So Far", f"₹ {wk_net:,.2f}")
+        b3.metric("Net Payable", f"₹ {wk_net:,.2f}")
+
 
         st.divider()
         st.subheader("Step A: Enter Loom Taggi Meters")
