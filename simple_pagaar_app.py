@@ -4,7 +4,7 @@ import streamlit as st
 from supabase import create_client
 
 st.set_page_config(
-    page_title="Simple Shed Pagaar (Payroll)",
+    page_title="Khalid App Pagaar (Payroll)",
     page_icon="🧵",
     layout="wide",
     initial_sidebar_state="collapsed",
