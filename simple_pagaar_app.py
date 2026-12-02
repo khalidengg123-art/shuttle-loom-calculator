@@ -48,7 +48,7 @@ def get_supabase():
 
 supabase = get_supabase()
 
-st.title("🧵 Simple Shed Pagaar")
+st.title("🧵 Khalid App Pagaar")
 st.caption(
     "Fast Daily Taggi Entry, Shift-Linked Kharchi & Date-Wise Payout"
 )
