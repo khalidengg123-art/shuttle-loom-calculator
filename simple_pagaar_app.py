@@ -472,20 +472,41 @@ if action_mode.startswith("📝"):
                     )
                     st.rerun()
 # ==============================================================================
-# MODE 2: WEEKLY PAGAAR SHEET (AUTO-LOADED + WORKER FILTER + WHATSAPP SLIP)
+# MODE 2: WEEKLY PAGAAR SHEET (SMART PERIOD SELECTOR + WORKER FILTER)
 # ==============================================================================
 elif action_mode.startswith("💰"):
     st.subheader("Weekly Worker Payout Sheet")
 
-    wc1, wc2, wc3 = st.columns(3)
-    with wc1:
-        w_start = st.date_input("From Date", value=cur_week_start)
-    with wc2:
-        w_end = st.date_input("To Date", value=cur_week_end)
-    with wc3:
-        filter_w_pagaar = st.selectbox(
-            "Filter by Weaver", ["All Weavers"] + active_worker_names
-        )
+    period_choice = st.selectbox(
+        "📆 Select Period",
+        [
+            "Last 14 Days (Shows This & Last Week)",
+            "This Week (Mon–Sun)",
+            "Last Week (Previous Mon–Sun)",
+            "All Records (All Dates)",
+            "Custom Date Range",
+        ],
+    )
+
+    if period_choice.startswith("Last 14"):
+        w_start, w_end = today - timedelta(days=14), today + timedelta(days=1)
+    elif period_choice.startswith("This Week"):
+        w_start, w_end = cur_week_start, cur_week_end
+    elif period_choice.startswith("Last Week"):
+        w_start = cur_week_start - timedelta(days=7)
+        w_end = cur_week_start - timedelta(days=1)
+    elif period_choice.startswith("All Records"):
+        w_start, w_end = date(2020, 1, 1), today + timedelta(days=365)
+    else:
+        dc1, dc2 = st.columns(2)
+        with dc1:
+            w_start = st.date_input("From Date", value=cur_week_start)
+        with dc2:
+            w_end = st.date_input("To Date", value=cur_week_end)
+
+    filter_w_pagaar = st.selectbox(
+        "👷 Filter by Weaver", ["All Weavers"] + active_worker_names
+    )
 
     if w_start > w_end:
         st.error("'From Date' must be before 'To Date'.")
@@ -547,8 +568,11 @@ elif action_mode.startswith("💰"):
                                 wl["loom_number"].unique().tolist()
                             )
                         )
+                        dates_txt = ", ".join(
+                            sorted(wl["work_date"].unique().tolist())
+                        )
                     else:
-                        m_tot, g_pay, looms_txt = 0.0, 0.0, "-"
+                        m_tot, g_pay, looms_txt, dates_txt = 0.0, 0.0, "-", "-"
 
                     if not advs_df.empty:
                         a_tot = float(
@@ -566,6 +590,7 @@ elif action_mode.startswith("💰"):
                     rows.append(
                         {
                             "Weaver Name": wn,
+                            "Dates Worked": dates_txt,
                             "Looms": looms_txt,
                             "Total Meters": round(m_tot, 2),
                             "Earned Wage (₹)": round(g_pay, 2),
