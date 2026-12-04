@@ -647,41 +647,104 @@ if nav_mode.startswith("🧮"):
     st.divider()
     st.subheader("📊 Quick Summary (Ek Nazar Mein)")
 
-    m1, m2 = st.columns(2)
-    with m1:
-        st.metric(
-            "Total Kora Kapda & Fani",
-            (
-                f"{order_length_meters:,.1f} m"
-                if is_indian
-                else f"{order_length_yds:,.1f} yds"
-            ),
-            f"{fani_count_stockport:.0f}s Fani ({reed_count_dpi:.1f} DPI) | {sized_kg_per_beam:.1f} kg/beam",
+    # Strict unit formatting: zero lbs or yards when Indian (Meters & Kg) is selected
+    if is_indian:
+        kapda_val = f"{order_length_meters:,.1f} m"
+        kapda_sub = (
+            f"{fani_count_stockport:.0f}s Fani ({reed_count_dpi:.1f} DPI) | "
+            f"{sized_kg_per_beam:.1f} kg/beam"
         )
+        weft_sub = f"{weft_kg:,.2f} kg Bana @ {bag_wt_kg:g} kg/bag"
+        warp_val = f"{raw_warp_kg:,.2f} kg"
+        warp_sub = f"With {sizing_pct:g}% Kaanji: {sized_warp_kg:,.2f} kg"
+        tot_yarn_val = f"{total_yarn_kg:,.2f} kg"
+        tot_yarn_sub = f"Tana {raw_warp_kg:,.1f} + Bana {weft_kg:,.1f} kg"
+        rate_disp = f"{curr} {rate_per_meter:,.2f}/m"
+    else:
+        kapda_val = f"{order_length_yds:,.1f} yds"
+        kapda_sub = (
+            f"{reed_count_dpi:.1f} DPI ({fani_count_stockport:.0f}s Fani) | "
+            f"{sized_kg_per_beam / LBS_TO_KG:.1f} lbs/beam"
+        )
+        weft_sub = f"{weft_lbs:,.2f} lbs Bana ({total_weft_bags_exact:.2f} bags)"
+        warp_val = f"{raw_warp_lbs:,.2f} lbs"
+        warp_sub = f"With {sizing_pct:g}% Kaanji: {sized_warp_lbs:,.2f} lbs"
+        tot_yarn_val = f"{total_yarn_lbs:,.2f} lbs"
+        tot_yarn_sub = f"Tana {raw_warp_lbs:,.1f} + Bana {weft_lbs:,.1f} lbs"
+        rate_disp = f"{curr} {rate_per_yard:,.2f}/yd"
+
+    # Row 1: 1. Kapda & Fani | 2. Weft (Bana) | 3. Warp (Tana) | 4. Total Yarn
+    r1_c1, r1_c2, r1_c3, r1_c4 = st.columns(4)
+    with r1_c1:
         st.metric(
-            "Bana (Weft) Bags Needed",
+            "1. Total Kora Kapda & Fani",
+            kapda_val,
+            kapda_sub,
+            delta_color="off",
+        )
+    with r1_c2:
+        st.metric(
+            "2. Bana (Weft) Needed",
             f"{total_weft_bags_exact:.2f} Bags ({total_weft_bags_ceil} Bori)",
-            f"{weft_kg:,.2f} kg Bana @ {bag_wt_kg:g} kg/bag",
+            weft_sub,
+            delta_color="off",
         )
-    with m2:
+    with r1_c3:
         st.metric(
-            "Standard GSM (Pure vs Kora Taka)",
-            f"Std: {standard_gsm:.1f} | Kora Taka: {kora_taka_gsm_std:.1f}",
-            f"Local (25.6): {local_market_gsm:.1f} | Kora Taka Local: {kora_taka_gsm_local:.1f}",
+            "3. Tana (Warp) Raw Weight",
+            warp_val,
+            warp_sub,
+            delta_color="off",
+        )
+    with r1_c4:
+        st.metric(
+            "4. Total Raw Yarn (Tana + Bana)",
+            tot_yarn_val,
+            tot_yarn_sub,
+            delta_color="off",
+        )
+
+    # Row 2: 5. Standard GSM | 6. Local GSM | 7. Delivery Time | 8. Net Bachat
+    r2_c1, r2_c2, r2_c3, r2_c4 = st.columns(4)
+    with r2_c1:
+        st.metric(
+            "5. Standard GSM (Pure + Crimp)",
+            f"{standard_gsm:.1f} g/m²",
+            f"Kora Taka: {kora_taka_gsm_std:.1f} ({sizing_pct:g}% kaanji, {selvedge_ends} kinari)",
+            delta_color="off",
+        )
+    with r2_c2:
+        st.metric(
+            "6. Local GSM 25.6 (Pure Yarn)",
+            f"{local_market_gsm:.1f} g/m²",
+            f"Kora Taka: {kora_taka_gsm_local:.1f} ({sizing_pct:g}% kaanji, {selvedge_ends} kinari)",
+            delta_color="off",
+        )
+    with r2_c3:
+        st.metric(
+            "7. Total Delivery Time",
+            f"{total_delivery_days:.2f} Days",
+            f"{num_looms} Looms @ {rpm:g} RPM ({eff_pct:g}% eff.)",
+            delta_color="off",
+        )
+    with r2_c4:
+        profit_title = (
+            "8. Net Bachat (Merchant Majduri)"
+            if st.session_state["business_model"].startswith("Job-Work")
+            else "8. Net Profit (Own-Account)"
         )
         st.metric(
-            "Net Bachat (Merchant Majduri Profit)",
+            profit_title,
             f"{curr} {net_profit_order:,.2f}",
-            f"Total Bill: {curr} {gross_revenue_order:,.2f} ({total_delivery_days:.1f} days)",
+            f"Bill: {curr} {gross_revenue_order:,.2f} ({rate_disp})",
+            delta_color="normal" if net_profit_order >= 0 else "inverse",
         )
 
     loom_label = f"{num_looms} LOOM{'S' if num_looms > 1 else ''}"
     beam_word = "beam" if beam_count_used == 1 else "beams"
 
     if is_indian:
-        order_vol_str = (
-            f"{order_length_meters:,.1f} meters ({order_length_yds:,.1f} yards)"
-        )
+        order_vol_str = f"{order_length_meters:,.1f} meters"
         reed_str = (
             f"{fani_count_stockport:.0f}s Fani / {reed_count_dpi:.1f} DPI "
             f"({ends_per_dent} taar/dent)"
@@ -690,50 +753,94 @@ if nav_mode.startswith("🧮"):
             f"{warp_beam_meters:,.1f} meters ({beam_meters_each:,.1f} m/beam "
             f"| {sized_kg_per_beam:,.2f} kg/beam across {beam_count_used} {beam_word})"
         )
-        warp_wt_str = f"{raw_warp_kg:,.2f} kg  |  {raw_warp_lbs:,.2f} lbs"
-        sized_wt_str = (
-            f"{sized_warp_kg:,.2f} kg  |  {sized_warp_lbs:,.2f} lbs "
-            f"(@ {sizing_pct}% kaanji)"
-        )
+        warp_wt_str = f"{raw_warp_kg:,.2f} kg"
+        sized_wt_str = f"{sized_warp_kg:,.2f} kg (@ {sizing_pct:g}% kaanji)"
         weft_wt_str = (
-            f"{weft_kg:,.2f} kg  ({total_weft_bags_exact:.2f} bags of "
+            f"{weft_kg:,.2f} kg ({total_weft_bags_exact:.2f} bags of "
             f"{bag_wt_kg:g} kg)"
         )
-        tot_wt_str = f"{total_yarn_kg:,.2f} kg  |  {total_yarn_lbs:,.2f} lbs"
-        out_1loom_str = (
-            f"{meters_per_day_1loom:.2f} m/day  ({yds_per_day_1loom:.2f} yds/day)"
-        )
-        out_shed_str = (
-            f"{shed_meters_per_day:.2f} m/day  ({shed_yds_per_day:.2f} yds/day)"
-        )
+        bag_out_str = f"~{meters_per_weft_bag:,.1f} meters kapda per {bag_wt_kg:g} kg bag"
+        tot_wt_str = f"{total_yarn_kg:,.2f} kg"
+        out_1loom_str = f"{meters_per_day_1loom:.2f} m/day"
+        out_shed_str = f"{shed_meters_per_day:.2f} m/day"
+        unit_name = "Meter"
+        rate_unit_val = rate_per_meter
+        breakeven_unit_val = cost_per_meter_produced
     else:
-        order_vol_str = (
-            f"{order_length_yds:,.1f} yards ({order_length_meters:,.1f} meters)"
-        )
+        order_vol_str = f"{order_length_yds:,.1f} yards"
         reed_str = (
             f"{reed_count_dpi:.1f} DPI / {fani_count_stockport:.0f}s Fani "
             f"({ends_per_dent} taar/dent)"
         )
         beam_str = (
             f"{warp_beam_yds:,.1f} yards ({beam_yds_each:,.1f} yds/beam "
-            f"| {sized_kg_per_beam:,.2f} kg/beam across {beam_count_used} {beam_word})"
+            f"| {sized_kg_per_beam / LBS_TO_KG:,.2f} lbs/beam across {beam_count_used} {beam_word})"
         )
-        warp_wt_str = f"{raw_warp_lbs:,.2f} lbs  |  {raw_warp_kg:,.2f} kg"
-        sized_wt_str = (
-            f"{sized_warp_lbs:,.2f} lbs  |  {sized_warp_kg:,.2f} kg "
-            f"(@ {sizing_pct}% kaanji)"
-        )
+        warp_wt_str = f"{raw_warp_lbs:,.2f} lbs"
+        sized_wt_str = f"{sized_warp_lbs:,.2f} lbs (@ {sizing_pct:g}% kaanji)"
         weft_wt_str = (
-            f"{weft_lbs:,.2f} lbs  ({weft_kg:,.2f} kg = "
-            f"{total_weft_bags_exact:.2f} bags)"
+            f"{weft_lbs:,.2f} lbs ({total_weft_bags_exact:.2f} bags of "
+            f"{bag_wt_kg / LBS_TO_KG:,.1f} lbs)"
         )
-        tot_wt_str = f"{total_yarn_lbs:,.2f} lbs  |  {total_yarn_kg:,.2f} kg"
-        out_1loom_str = (
-            f"{yds_per_day_1loom:.2f} yds/day  ({meters_per_day_1loom:.2f} m/day)"
+        bag_out_str = (
+            f"~{meters_per_weft_bag / YDS_TO_METERS:,.1f} yards kapda per "
+            f"{bag_wt_kg / LBS_TO_KG:,.1f} lbs bag"
         )
-        out_shed_str = (
-            f"{shed_yds_per_day:.2f} yds/day  ({shed_meters_per_day:.2f} m/day)"
-        )
+        tot_wt_str = f"{total_yarn_lbs:,.2f} lbs"
+        out_1loom_str = f"{yds_per_day_1loom:.2f} yds/day"
+        out_shed_str = f"{shed_yds_per_day:.2f} yds/day"
+        unit_name = "Yard"
+        rate_unit_val = rate_per_yard
+        breakeven_unit_val = cost_per_meter_produced * YDS_TO_METERS
+
+    sec1_txt = (
+        "1. FANI (REED) & TANA BEAM SETTING\n"
+        f"   • Fani / Reed Needed     : {reed_str}\n"
+        f"   • Reed Panna (Spread)    : {reed_width_in:.2f} inches (incl. {weft_crimp:g}% bana sikudan)\n"
+        f"   • Body Tana Ends         : {body_warp_ends:,} taar\n"
+        f"   • Kinari (Selvedge) Ends : {selvedge_ends:,} taar\n"
+        f"   • Total Tana Ends        : {total_warp_ends:,} taar ({body_warp_ends:,} body + {selvedge_ends:,} kinari)\n"
+        f"   • Total Beam Spec        : {beam_str}"
+    )
+
+    sec2_txt = (
+        "2. TANA (WARP) & BANA (WEFT 60KG BAG) REQUIREMENT\n"
+        f"   • Raw Tana Weight        : {warp_wt_str}\n"
+        f"   • Sized Tana (With Kaanji): {sized_wt_str}\n"
+        f"   • Total Bana (Weft) Needed: {weft_wt_str}\n"
+        f"   • 1 Bag Output           : {bag_out_str}\n"
+        f"   • TOTAL RAW YARN (Tana+Bana): {tot_wt_str}"
+    )
+
+    sec3_txt = (
+        "3. KAPDA QUALITY, GSM & GHANSAV (COVER FACTOR)\n"
+        f"   • Standard Technical GSM      : {standard_gsm:.1f} g/m² (pure yarn + exact crimp)\n"
+        f"   • Kora Taka GSM (Standard)    : {kora_taka_gsm_std:.1f} g/m² (with {sizing_pct:g}% kaanji & {selvedge_ends} kinari taar)\n"
+        f"   • Local Market GSM (25.6)     : {local_market_gsm:.1f} g/m² (Bhiwandi/Malegaon pure yarn formula)\n"
+        f"   • Kora Taka GSM (Local 25.6)  : {kora_taka_gsm_local:.1f} g/m² (with {sizing_pct:g}% kaanji & {selvedge_ends} kinari taar)\n"
+        f"   • Kapda Ghansav / Cover Factor: K1 = {warp_cf:.2f} | K2 = {weft_cf:.2f} | Total = {cloth_cf:.2f} ({cf_status})"
+    )
+
+    sec4_txt = (
+        f"4. LOOM PRODUCTION & DELIVERY TIME ({loom_label})\n"
+        f"   • Speed & Efficiency     : {rpm:g} RPM @ {eff_pct:g}% ({working_hrs_per_day:g} hrs/day)\n"
+        f"   • 1-Loom Daily Output    : {out_1loom_str}\n"
+        f"   • Total Shed Daily Output: {out_shed_str}\n"
+        f"   • Pure Weaving Days      : {weaving_days:.2f} days\n"
+        f"   • Beam Gaanth / Knotting : {shed_gaiting_days:.2f} days ({beam_count_used} {beam_word} × {gaiting_hrs:g} hrs)\n"
+        f"   • TOTAL DELIVERY TIME    : {total_delivery_days:.2f} days"
+    )
+
+    sec5_txt = (
+        "5. MAJDURI BILLING & BACHAT (MERCHANT -> LOOM OWNER)\n"
+        f"   • Business Model         : {st.session_state['business_model']}\n"
+        f"   • Majduri Rate / {unit_name:<6}  : {curr} {rate_unit_val:,.2f} / {unit_name.lower()}  ({billing_note})\n"
+        f"   • Gross Order Billing    : {curr} {gross_revenue_order:,.2f}\n"
+        f"   • Yarn & Kaanji Cost     : {curr} {(raw_material_cost_order + sizing_cost_order):,.2f}\n"
+        f"   • Karkhana Kharcha       : {curr} {total_operating_expense:,.2f} ({total_delivery_days:.2f} days @ {curr} {shed_daily_cost:,.2f}/day)\n"
+        f"   • Break-Even Cost / {unit_name}: {curr} {breakeven_unit_val:,.2f} / {unit_name.lower()}\n"
+        f"   • EST. NET BACHAT (PROFIT): {curr} {net_profit_order:,.2f}"
+    )
 
     report = (
         "===========================================================================\n"
@@ -743,50 +850,46 @@ if nav_mode.startswith("🧮"):
         f"Quality Spec   : {fabric_spec_header} | Panna (Width): {finished_width_in:g}\"\n"
         f"Expected Kapda : {order_vol_str}\n"
         "---------------------------------------------------------------------------\n\n"
-        "1. FANI (REED) & TANA BEAM SETTING\n"
-        f"   • Fani / Reed Needed     : {reed_str}\n"
-        f"   • Reed Panna (Spread)    : {reed_width_in:.2f} inches (incl. {weft_crimp}% bana sikudan)\n"
-        f"   • Body Tana Ends         : {body_warp_ends:,} taar\n"
-        f"   • Total Tana Ends        : {total_warp_ends:,} taar (incl. {selvedge_ends} kinari taar)\n"
-        f"   • Total Beam Spec        : {beam_str}\n\n"
-        "2. TANA (WARP) & BANA (WEFT 60KG BAG) REQUIREMENT\n"
-        f"   • Raw Tana Weight        : {warp_wt_str}\n"
-        f"   • Sized Tana (With Kaanji): {sized_wt_str}\n"
-        f"   • Total Bana (Weft) Needed: {weft_wt_str}\n"
-        f"   • 1 Bag ({bag_wt_kg:g} kg) Output : ~{meters_per_weft_bag:,.1f} meters kapda per bag\n"
-        f"   • TOTAL RAW YARN (Tana+Bana): {tot_wt_str}\n\n"
-        "3. KAPDA QUALITY, GSM & GHANSAV (COVER FACTOR)\n"
-        f"   • Standard Technical GSM      : {standard_gsm:.1f} g/m² (pure yarn + exact crimp)\n"
-        f"   • Kora Taka GSM (Standard)    : {kora_taka_gsm_std:.1f} g/m² (with {sizing_pct}% kaanji & kinari)\n"
-        f"   • Local Market GSM (25.6)     : {local_market_gsm:.1f} g/m² (Bhiwandi/Malegaon shortcut)\n"
-        f"   • Kora Taka GSM (Local 25.6)  : {kora_taka_gsm_local:.1f} g/m² (local shortcut + kaanji & kinari)\n"
-        f"   • Kapda Ghansav / Cover Factor: K1 = {warp_cf:.2f} | K2 = {weft_cf:.2f} | Total = {cloth_cf:.2f} ({cf_status})\n\n"
-        f"4. LOOM PRODUCTION & DELIVERY TIME ({loom_label})\n"
-        f"   • Speed & Efficiency     : {rpm:g} RPM @ {eff_pct:g}% ({working_hrs_per_day:g} hrs/day)\n"
-        f"   • 1-Loom Daily Output    : {out_1loom_str}\n"
-        f"   • Total Shed Daily Output: {out_shed_str}\n"
-        f"   • Pure Weaving Days      : {weaving_days:.2f} days\n"
-        f"   • Beam Gaanth / Knotting : {shed_gaiting_days:.2f} days ({beam_count_used} {beam_word} × {gaiting_hrs:g} hrs)\n"
-        f"   • TOTAL DELIVERY TIME    : {total_delivery_days:.2f} days\n\n"
-        "5. MAJDURI BILLING & BACHAT (MERCHANT → LOOM OWNER)\n"
-        f"   • Business Model         : {st.session_state['business_model']}\n"
-        f"   • Majduri Rate / Meter   : {curr} {rate_per_meter:,.2f} / meter  ({billing_note})\n"
-        f"   • Gross Order Billing    : {curr} {gross_revenue_order:,.2f}\n"
-        f"   • Yarn & Kaanji Cost     : {curr} {(raw_material_cost_order + sizing_cost_order):,.2f}\n"
-        f"   • Karkhana Kharcha       : {curr} {total_operating_expense:,.2f} ({total_delivery_days:.2f} days @ {curr} {shed_daily_cost:,.2f}/day)\n"
-        f"   • Break-Even Cost / Meter: {curr} {cost_per_meter_produced:,.2f} / meter\n"
-        f"   • EST. NET BACHAT (PROFIT): {curr} {net_profit_order:,.2f}\n"
+        f"{sec1_txt}\n\n"
+        f"{sec2_txt}\n\n"
+        f"{sec3_txt}\n\n"
+        f"{sec4_txt}\n\n"
+        f"{sec5_txt}\n"
         "===========================================================================\n"
     )
 
+    st.divider()
     st.subheader("📄 Complete Production & Costing Report")
-    st.code(report, language="text")
+
+    rep_tabs = st.tabs(
+        [
+            "📋 Full Report (All 5 Sections)",
+            "1️⃣ Fani & Beam",
+            "2️⃣ Tana & Bana (60kg)",
+            "3️⃣ GSM & Ghansav",
+            "4️⃣ Loom Time",
+            "5️⃣ Majduri & Bachat",
+        ]
+    )
+    with rep_tabs[0]:
+        st.code(report, language="text")
+    with rep_tabs[1]:
+        st.code(sec1_txt, language="text")
+    with rep_tabs[2]:
+        st.code(sec2_txt, language="text")
+    with rep_tabs[3]:
+        st.code(sec3_txt, language="text")
+    with rep_tabs[4]:
+        st.code(sec4_txt, language="text")
+    with rep_tabs[5]:
+        st.code(sec5_txt, language="text")
 
     csv_row = {
         "Timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "Quality_Spec": fabric_spec_header,
         "Panna_Inches": round(finished_width_in, 2),
         "Fani": round(fani_count_stockport, 1),
+        "Kinari_Taar": selvedge_ends,
         "Total_Tana_Taar": total_warp_ends,
         "Beams": beam_count_used,
         "Meters_Per_Beam": round(beam_meters_each, 2),
@@ -827,6 +930,191 @@ if nav_mode.startswith("🧮"):
             mime="text/csv",
             use_container_width=True,
         )
+
+# if nav_mode.startswith("🧮"):
+#     st.divider()
+#     st.subheader("📊 Quick Summary (Ek Nazar Mein)")
+
+#     m1, m2 = st.columns(2)
+#     with m1:
+#         st.metric(
+#             "Total Kora Kapda & Fani",
+#             (
+#                 f"{order_length_meters:,.1f} m"
+#                 if is_indian
+#                 else f"{order_length_yds:,.1f} yds"
+#             ),
+#             f"{fani_count_stockport:.0f}s Fani ({reed_count_dpi:.1f} DPI) | {sized_kg_per_beam:.1f} kg/beam",
+#         )
+#         st.metric(
+#             "Bana (Weft) Bags Needed",
+#             f"{total_weft_bags_exact:.2f} Bags ({total_weft_bags_ceil} Bori)",
+#             f"{weft_kg:,.2f} kg Bana @ {bag_wt_kg:g} kg/bag",
+#         )
+#     with m2:
+#         st.metric(
+#             "Standard GSM (Pure vs Kora Taka)",
+#             f"Std: {standard_gsm:.1f} | Kora Taka: {kora_taka_gsm_std:.1f}",
+#             f"Local (25.6): {local_market_gsm:.1f} | Kora Taka Local: {kora_taka_gsm_local:.1f}",
+#         )
+#         st.metric(
+#             "Net Bachat (Merchant Majduri Profit)",
+#             f"{curr} {net_profit_order:,.2f}",
+#             f"Total Bill: {curr} {gross_revenue_order:,.2f} ({total_delivery_days:.1f} days)",
+#         )
+
+#     loom_label = f"{num_looms} LOOM{'S' if num_looms > 1 else ''}"
+#     beam_word = "beam" if beam_count_used == 1 else "beams"
+
+#     if is_indian:
+#         order_vol_str = (
+#             f"{order_length_meters:,.1f} meters ({order_length_yds:,.1f} yards)"
+#         )
+#         reed_str = (
+#             f"{fani_count_stockport:.0f}s Fani / {reed_count_dpi:.1f} DPI "
+#             f"({ends_per_dent} taar/dent)"
+#         )
+#         beam_str = (
+#             f"{warp_beam_meters:,.1f} meters ({beam_meters_each:,.1f} m/beam "
+#             f"| {sized_kg_per_beam:,.2f} kg/beam across {beam_count_used} {beam_word})"
+#         )
+#         warp_wt_str = f"{raw_warp_kg:,.2f} kg  |  {raw_warp_lbs:,.2f} lbs"
+#         sized_wt_str = (
+#             f"{sized_warp_kg:,.2f} kg  |  {sized_warp_lbs:,.2f} lbs "
+#             f"(@ {sizing_pct}% kaanji)"
+#         )
+#         weft_wt_str = (
+#             f"{weft_kg:,.2f} kg  ({total_weft_bags_exact:.2f} bags of "
+#             f"{bag_wt_kg:g} kg)"
+#         )
+#         tot_wt_str = f"{total_yarn_kg:,.2f} kg  |  {total_yarn_lbs:,.2f} lbs"
+#         out_1loom_str = (
+#             f"{meters_per_day_1loom:.2f} m/day  ({yds_per_day_1loom:.2f} yds/day)"
+#         )
+#         out_shed_str = (
+#             f"{shed_meters_per_day:.2f} m/day  ({shed_yds_per_day:.2f} yds/day)"
+#         )
+#     else:
+#         order_vol_str = (
+#             f"{order_length_yds:,.1f} yards ({order_length_meters:,.1f} meters)"
+#         )
+#         reed_str = (
+#             f"{reed_count_dpi:.1f} DPI / {fani_count_stockport:.0f}s Fani "
+#             f"({ends_per_dent} taar/dent)"
+#         )
+#         beam_str = (
+#             f"{warp_beam_yds:,.1f} yards ({beam_yds_each:,.1f} yds/beam "
+#             f"| {sized_kg_per_beam:,.2f} kg/beam across {beam_count_used} {beam_word})"
+#         )
+#         warp_wt_str = f"{raw_warp_lbs:,.2f} lbs  |  {raw_warp_kg:,.2f} kg"
+#         sized_wt_str = (
+#             f"{sized_warp_lbs:,.2f} lbs  |  {sized_warp_kg:,.2f} kg "
+#             f"(@ {sizing_pct}% kaanji)"
+#         )
+#         weft_wt_str = (
+#             f"{weft_lbs:,.2f} lbs  ({weft_kg:,.2f} kg = "
+#             f"{total_weft_bags_exact:.2f} bags)"
+#         )
+#         tot_wt_str = f"{total_yarn_lbs:,.2f} lbs  |  {total_yarn_kg:,.2f} kg"
+#         out_1loom_str = (
+#             f"{yds_per_day_1loom:.2f} yds/day  ({meters_per_day_1loom:.2f} m/day)"
+#         )
+#         out_shed_str = (
+#             f"{shed_yds_per_day:.2f} yds/day  ({shed_meters_per_day:.2f} m/day)"
+#         )
+
+#     report = (
+#         "===========================================================================\n"
+#         f"     POWERLOOM PRODUCTION & COSTING REPORT - BHIWANDI / MALEGAON ({loom_label})\n"
+#         "===========================================================================\n"
+#         f"Mode & Units   : {st.session_state['order_mode']} | {st.session_state['unit_system']}\n"
+#         f"Quality Spec   : {fabric_spec_header} | Panna (Width): {finished_width_in:g}\"\n"
+#         f"Expected Kapda : {order_vol_str}\n"
+#         "---------------------------------------------------------------------------\n\n"
+#         "1. FANI (REED) & TANA BEAM SETTING\n"
+#         f"   • Fani / Reed Needed     : {reed_str}\n"
+#         f"   • Reed Panna (Spread)    : {reed_width_in:.2f} inches (incl. {weft_crimp}% bana sikudan)\n"
+#         f"   • Body Tana Ends         : {body_warp_ends:,} taar\n"
+#         f"   • Total Tana Ends        : {total_warp_ends:,} taar (incl. {selvedge_ends} kinari taar)\n"
+#         f"   • Total Beam Spec        : {beam_str}\n\n"
+#         "2. TANA (WARP) & BANA (WEFT 60KG BAG) REQUIREMENT\n"
+#         f"   • Raw Tana Weight        : {warp_wt_str}\n"
+#         f"   • Sized Tana (With Kaanji): {sized_wt_str}\n"
+#         f"   • Total Bana (Weft) Needed: {weft_wt_str}\n"
+#         f"   • 1 Bag ({bag_wt_kg:g} kg) Output : ~{meters_per_weft_bag:,.1f} meters kapda per bag\n"
+#         f"   • TOTAL RAW YARN (Tana+Bana): {tot_wt_str}\n\n"
+#         "3. KAPDA QUALITY, GSM & GHANSAV (COVER FACTOR)\n"
+#         f"   • Standard Technical GSM      : {standard_gsm:.1f} g/m² (pure yarn + exact crimp)\n"
+#         f"   • Kora Taka GSM (Standard)    : {kora_taka_gsm_std:.1f} g/m² (with {sizing_pct}% kaanji & kinari)\n"
+#         f"   • Local Market GSM (25.6)     : {local_market_gsm:.1f} g/m² (Bhiwandi/Malegaon shortcut)\n"
+#         f"   • Kora Taka GSM (Local 25.6)  : {kora_taka_gsm_local:.1f} g/m² (local shortcut + kaanji & kinari)\n"
+#         f"   • Kapda Ghansav / Cover Factor: K1 = {warp_cf:.2f} | K2 = {weft_cf:.2f} | Total = {cloth_cf:.2f} ({cf_status})\n\n"
+#         f"4. LOOM PRODUCTION & DELIVERY TIME ({loom_label})\n"
+#         f"   • Speed & Efficiency     : {rpm:g} RPM @ {eff_pct:g}% ({working_hrs_per_day:g} hrs/day)\n"
+#         f"   • 1-Loom Daily Output    : {out_1loom_str}\n"
+#         f"   • Total Shed Daily Output: {out_shed_str}\n"
+#         f"   • Pure Weaving Days      : {weaving_days:.2f} days\n"
+#         f"   • Beam Gaanth / Knotting : {shed_gaiting_days:.2f} days ({beam_count_used} {beam_word} × {gaiting_hrs:g} hrs)\n"
+#         f"   • TOTAL DELIVERY TIME    : {total_delivery_days:.2f} days\n\n"
+#         "5. MAJDURI BILLING & BACHAT (MERCHANT → LOOM OWNER)\n"
+#         f"   • Business Model         : {st.session_state['business_model']}\n"
+#         f"   • Majduri Rate / Meter   : {curr} {rate_per_meter:,.2f} / meter  ({billing_note})\n"
+#         f"   • Gross Order Billing    : {curr} {gross_revenue_order:,.2f}\n"
+#         f"   • Yarn & Kaanji Cost     : {curr} {(raw_material_cost_order + sizing_cost_order):,.2f}\n"
+#         f"   • Karkhana Kharcha       : {curr} {total_operating_expense:,.2f} ({total_delivery_days:.2f} days @ {curr} {shed_daily_cost:,.2f}/day)\n"
+#         f"   • Break-Even Cost / Meter: {curr} {cost_per_meter_produced:,.2f} / meter\n"
+#         f"   • EST. NET BACHAT (PROFIT): {curr} {net_profit_order:,.2f}\n"
+#         "===========================================================================\n"
+#     )
+
+#     st.subheader("📄 Complete Production & Costing Report")
+#     st.code(report, language="text")
+
+#     csv_row = {
+#         "Timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+#         "Quality_Spec": fabric_spec_header,
+#         "Panna_Inches": round(finished_width_in, 2),
+#         "Fani": round(fani_count_stockport, 1),
+#         "Total_Tana_Taar": total_warp_ends,
+#         "Beams": beam_count_used,
+#         "Meters_Per_Beam": round(beam_meters_each, 2),
+#         "Sized_Kg_Per_Beam": round(sized_kg_per_beam, 2),
+#         "Expected_Cloth_Meters": round(order_length_meters, 2),
+#         "Raw_Tana_Kg": round(raw_warp_kg, 2),
+#         "Sized_Tana_Kg": round(sized_warp_kg, 2),
+#         "Total_Bana_Kg": round(weft_kg, 2),
+#         "Bana_Bags_60kg": round(total_weft_bags_exact, 2),
+#         "Standard_GSM": round(standard_gsm, 2),
+#         "Kora_Taka_GSM_Std": round(kora_taka_gsm_std, 2),
+#         "Local_GSM_25_6": round(local_market_gsm, 2),
+#         "Kora_Taka_GSM_Local": round(kora_taka_gsm_local, 2),
+#         "Cover_Factor_Ghansav": round(cloth_cf, 2),
+#         "Majduri_Rate_Meter": round(rate_per_meter, 2),
+#         "Gross_Billing": round(gross_revenue_order, 2),
+#         "Net_Bachat": round(net_profit_order, 2),
+#     }
+#     csv_buf = io.StringIO()
+#     w = csv.DictWriter(csv_buf, fieldnames=list(csv_row.keys()))
+#     w.writeheader()
+#     w.writerow(csv_row)
+
+#     dc1, dc2 = st.columns(2)
+#     with dc1:
+#         st.download_button(
+#             "⬇️ Download Report (.txt)",
+#             data=report.encode("utf-8"),
+#             file_name="powerloom_report.txt",
+#             mime="text/plain",
+#             use_container_width=True,
+#         )
+#     with dc2:
+#         st.download_button(
+#             "⬇️ Download Excel / CSV (.csv)",
+#             data=csv_buf.getvalue().encode("utf-8-sig"),
+#             file_name="powerloom_report.csv",
+#             mime="text/csv",
+#             use_container_width=True,
+#         )
 # ==============================================================================
 # MODE 2: MARWADI / MERCHANT HISAB (BEAMS + 60KG WEFT BAG INSTALLMENTS)
 # ==============================================================================
