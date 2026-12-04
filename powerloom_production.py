@@ -1393,10 +1393,16 @@ else:
                         st.error("Enter a Lot Name.")
                     else:
                         payload = {
-                            k: st.session_state.get(k, v)
+                            k: st.session_state["persisted"].get(k, v)
                             for k, v in DEFAULTS.items()
                             if k != "nav_mode"
                         }
+
+                        # payload = {
+                        #     k: st.session_state.get(k, v)
+                        #     for k, v in DEFAULTS.items()
+                        #     if k != "nav_mode"
+                        # }
                         res = (
                             supabase.table("loom_programs")
                             .insert(
@@ -1433,10 +1439,15 @@ else:
                     disabled=(active_id is None),
                     use_container_width=True,
                 ):
+                    # payload = {
+                    #     k: st.session_state.get(k, v)
+                    #     for k, v in DEFAULTS.items()
+                    #     if k != "nav_mode"
+                    # }
                     payload = {
-                        k: st.session_state.get(k, v)
+                        k: st.session_state["persisted"].get(k, v)
                         for k, v in DEFAULTS.items()
-                        if k != "nav_mode"
+                        if k != "nav_mode"                        
                     }
                     supabase.table("loom_programs").update(
                         {
