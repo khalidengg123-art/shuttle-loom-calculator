@@ -54,6 +54,7 @@ DEFAULTS = {
     "unit_system": "Indian (Meters & Kg)",
     "order_mode": "Ready Beams Supplied (Tayar Beam)",
     "beam_measure_basis": "Length per Beam (Meters / Yards)",
+    "nav_mode": "🧮 1. Program & Yarn Calculator",
     "warp_yarn_unit": "Ne (Cotton)",
     "weft_yarn_unit": "Ne (Cotton)",
     "warp_raw_val": 40.0,
@@ -115,7 +116,18 @@ nav_mode = st.radio(
         "💾 3. Saved Lots (Cloud DB)",
     ],
     horizontal=True,
+    key="nav_mode",
 )
+
+# nav_mode = st.radio(
+#     "👇 Select Section:",
+#     [
+#         "🧮 1. Program & Yarn Calculator",
+#         "⚖️ 2. Merchant / Marwadi Hisab (Beams & 60kg Bags)",
+#         "💾 3. Saved Lots (Cloud DB)",
+#     ],
+#     horizontal=True,
+# )
 st.divider()
 if nav_mode.startswith("🧮"):
     st.radio(
@@ -1258,6 +1270,9 @@ elif nav_mode.startswith("⚖️"):
 # ==============================================================================
 # MODE 3: SAVED LOTS (CLOUD DB — SEARCH, LOAD, OVERWRITE & SAVE)
 # ==============================================================================
+# ==============================================================================
+# MODE 3: SAVED LOTS (CLOUD DB — SEARCH, LOAD, OVERWRITE & SAVE)
+# ==============================================================================
 else:
     st.subheader("💾 Saved Programs & Merchant Lots (Cloud DB)")
 
@@ -1309,12 +1324,28 @@ else:
                         st.session_state["loaded_merchant_name"] = rec[
                             "merchant_name"
                         ]
-                        for k, v in rec["inputs_json"].items():
-                            if k in DEFAULTS:
-                                st.session_state[k] = v
+
+                        saved_inputs = rec.get("inputs_json") or {}
+                        for k, default_val in DEFAULTS.items():
+                            if k == "nav_mode":
+                                continue
+                            raw_v = saved_inputs.get(k, default_val)
+                            if raw_v is None:
+                                st.session_state[k] = default_val
+                            elif isinstance(default_val, bool):
+                                st.session_state[k] = bool(raw_v)
+                            elif isinstance(default_val, int):
+                                st.session_state[k] = int(float(raw_v))
+                            elif isinstance(default_val, float):
+                                st.session_state[k] = float(raw_v)
+                            else:
+                                st.session_state[k] = str(raw_v)
+
+                        st.session_state["nav_mode"] = (
+                            "🧮 1. Program & Yarn Calculator"
+                        )
                         st.session_state["calc_flash"] = (
-                            f"Loaded '{rec['program_name']}'! "
-                            "Switch to Section 1 or 2 to view."
+                            f"Loaded '{rec['program_name']}' successfully!"
                         )
                         st.rerun()
                 with b_del:
@@ -1338,7 +1369,7 @@ else:
             prog_name_in = st.text_input(
                 "Lot / Quality Name",
                 value=st.session_state.get("loaded_prog_name", ""),
-                placeholder="e.g. Lot 5 - 40x60 Poplin",
+                placeholder="e.g. Lot 5 - 27x60 Grey",
             )
             merchant_name_in = st.text_input(
                 "Merchant / Marwadi Name",
@@ -1354,7 +1385,11 @@ else:
                     if not prog_name_in.strip():
                         st.error("Enter a Lot Name.")
                     else:
-                        payload = {k: st.session_state[k] for k in DEFAULTS}
+                        payload = {
+                            k: st.session_state.get(k, v)
+                            for k, v in DEFAULTS.items()
+                            if k != "nav_mode"
+                        }
                         res = (
                             supabase.table("loom_programs")
                             .insert(
@@ -1372,6 +1407,12 @@ else:
                             st.session_state["loaded_record_id"] = res.data[0][
                                 "id"
                             ]
+                        st.session_state["loaded_prog_name"] = (
+                            prog_name_in.strip()
+                        )
+                        st.session_state["loaded_merchant_name"] = (
+                            merchant_name_in.strip()
+                        )
                         st.session_state["calc_flash"] = (
                             f"Saved new lot '{prog_name_in.strip()}'!"
                         )
@@ -1385,7 +1426,11 @@ else:
                     disabled=(active_id is None),
                     use_container_width=True,
                 ):
-                    payload = {k: st.session_state[k] for k in DEFAULTS}
+                    payload = {
+                        k: st.session_state.get(k, v)
+                        for k, v in DEFAULTS.items()
+                        if k != "nav_mode"
+                    }
                     supabase.table("loom_programs").update(
                         {
                             "program_name": prog_name_in.strip(),
@@ -1398,3 +1443,155 @@ else:
                         f"Updated Lot #{active_id}!"
                     )
                     st.rerun()
+
+# else:
+#     st.subheader("💾 Saved Programs & Merchant Lots (Cloud DB)")
+
+#     if supabase is None:
+#         st.warning(
+#             "Database not connected. Add SUPABASE_URL and SUPABASE_KEY in Streamlit Secrets."
+#         )
+#     else:
+#         search_txt = st.text_input(
+#             "🔍 Search Saved Lots (by Lot Name or Merchant / Marwadi Name)",
+#             placeholder="Type name to filter...",
+#         )
+#         try:
+#             query = supabase.table("loom_programs").select(
+#                 "id, created_at, program_name, merchant_name, inputs_json"
+#             )
+#             if search_txt.strip():
+#                 query = query.or_(
+#                     f"program_name.ilike.%{search_txt.strip()}%,"
+#                     f"merchant_name.ilike.%{search_txt.strip()}%"
+#                 )
+#             records = (
+#                 query.order("created_at", desc=True).limit(50).execute().data
+#                 or []
+#             )
+#         except Exception as e:
+#             records = []
+#             st.error(f"Could not fetch records: {e}")
+
+#         db_c1, db_c2 = st.columns(2)
+#         with db_c1:
+#             st.markdown("**1. Load or Delete Existing Lot**")
+#             if records:
+#                 options = {
+#                     f"#{r['id']} | {r['program_name']} ({r['merchant_name']})": r
+#                     for r in records
+#                 }
+#                 selected_label = st.selectbox(
+#                     "Select Saved Lot", list(options.keys())
+#                 )
+#                 b_load, b_del = st.columns(2)
+#                 with b_load:
+#                     if st.button("📂 Load Lot", use_container_width=True):
+#                         rec = options[selected_label]
+#                         st.session_state["loaded_record_id"] = rec["id"]
+#                         st.session_state["loaded_prog_name"] = rec[
+#                             "program_name"
+#                         ]
+#                         st.session_state["loaded_merchant_name"] = rec[
+#                             "merchant_name"
+#                         ]
+#                         saved_inputs = rec.get("inputs_json") or {}
+#                         for k, default_val in DEFAULTS.items():
+#                             raw_v = saved_inputs.get(k, default_val)
+#                             if raw_v is None:
+#                                 st.session_state[k] = default_val
+#                             elif isinstance(default_val, int):
+#                                 st.session_state[k] = int(float(raw_v))
+#                             elif isinstance(default_val, float):
+#                                 st.session_state[k] = float(raw_v)
+#                             else:
+#                                 st.session_state[k] = str(raw_v)
+#                         st.session_state["nav_mode"] = (
+#                             "🧮 1. Program & Yarn Calculator"
+#                         )
+#                         st.session_state["calc_flash"] = (
+#                             f"Loaded '{rec['program_name']}'! "
+#                             "Switch to Section 1 or 2 to view."
+#                         )
+#                         st.rerun()
+#                 with b_del:
+#                     if st.button("🗑️ Delete", use_container_width=True):
+#                         rec_id = options[selected_label]["id"]
+#                         supabase.table("loom_programs").delete().eq(
+#                             "id", rec_id
+#                         ).execute()
+#                         if st.session_state.get("loaded_record_id") == rec_id:
+#                             st.session_state.pop("loaded_record_id", None)
+#                         st.session_state["calc_flash"] = (
+#                             f"Deleted Lot #{rec_id}."
+#                         )
+#                         st.rerun()
+#             else:
+#                 st.info("No saved lots found.")
+
+#         with db_c2:
+#             st.markdown("**2. Save Current Lot**")
+#             active_id = st.session_state.get("loaded_record_id")
+#             prog_name_in = st.text_input(
+#                 "Lot / Quality Name",
+#                 value=st.session_state.get("loaded_prog_name", ""),
+#                 placeholder="e.g. Lot 5 - 40x60 Poplin",
+#             )
+#             merchant_name_in = st.text_input(
+#                 "Merchant / Marwadi Name",
+#                 value=st.session_state.get("loaded_merchant_name", ""),
+#                 placeholder="e.g. Oswal Textiles",
+#             )
+
+#             s_new, s_upd = st.columns(2)
+#             with s_new:
+#                 if st.button(
+#                     "➕ Save as New", type="primary", use_container_width=True
+#                 ):
+#                     if not prog_name_in.strip():
+#                         st.error("Enter a Lot Name.")
+#                     else:
+#                         payload = {k: st.session_state[k] for k in DEFAULTS}
+#                         res = (
+#                             supabase.table("loom_programs")
+#                             .insert(
+#                                 {
+#                                     "program_name": prog_name_in.strip(),
+#                                     "merchant_name": merchant_name_in.strip()
+#                                     or "-",
+#                                     "inputs_json": payload,
+#                                     "summary_text": fabric_spec_header,
+#                                 }
+#                             )
+#                             .execute()
+#                         )
+#                         if res.data:
+#                             st.session_state["loaded_record_id"] = res.data[0][
+#                                 "id"
+#                             ]
+#                         st.session_state["calc_flash"] = (
+#                             f"Saved new lot '{prog_name_in.strip()}'!"
+#                         )
+#                         st.rerun()
+#             with s_upd:
+#                 upd_label = (
+#                     f"🔄 Overwrite #{active_id}" if active_id else "🔄 Overwrite"
+#                 )
+#                 if st.button(
+#                     upd_label,
+#                     disabled=(active_id is None),
+#                     use_container_width=True,
+#                 ):
+#                     payload = {k: st.session_state[k] for k in DEFAULTS}
+#                     supabase.table("loom_programs").update(
+#                         {
+#                             "program_name": prog_name_in.strip(),
+#                             "merchant_name": merchant_name_in.strip() or "-",
+#                             "inputs_json": payload,
+#                             "summary_text": fabric_spec_header,
+#                         }
+#                     ).eq("id", active_id).execute()
+#                     st.session_state["calc_flash"] = (
+#                         f"Updated Lot #{active_id}!"
+#                     )
+#                     st.rerun()
