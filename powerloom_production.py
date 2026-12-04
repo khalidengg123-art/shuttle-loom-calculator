@@ -53,6 +53,7 @@ DEFAULTS = {
     "business_model": "Job-Work (Merchant / Marwadi Mal)",
     "unit_system": "Indian (Meters & Kg)",
     "order_mode": "Ready Beams Supplied (Tayar Beam)",
+    "beam_measure_basis": "Length per Beam (Meters / Yards)",
     "warp_yarn_unit": "Ne (Cotton)",
     "weft_yarn_unit": "Ne (Cotton)",
     "warp_raw_val": 40.0,
@@ -64,6 +65,7 @@ DEFAULTS = {
     "num_beams_target": 5,
     "num_beams_supplied": 5,
     "length_per_beam_input": 1091.8,
+    "weight_per_beam_kg": 77.54,
     "ends_per_dent": 2,
     "selvedge_ends": 48,
     "warp_crimp": 6.0,
@@ -78,14 +80,14 @@ DEFAULTS = {
     "gaiting_hrs": 4.0,
     "curr": "₹",
     "daily_cost": 520.0,
-    "billing_mode": "Rate per Pick (Paise/Pick)",
+    "billing_mode": "Rate per Pick (Merchant → Loom Owner)",
     "rate_per_pick": 0.20,
     "direct_rate_meter": 13.60,
     "warp_rate_kg": 260.0,
     "weft_rate_kg": 290.0,
     "sizing_rate_kg": 28.0,
     "grey_sell_rate_m": 58.0,
-    "tana_weight_mode": "Auto-Calculate From Beam Meters",
+    "tana_weight_mode": "Auto-Calculate From Beam Input",
     "supplied_tana_kg": 0.0,
     "weft_bags_received": 2,
     "loose_weft_kg": 0.0,
@@ -102,7 +104,7 @@ if "calc_flash" in st.session_state:
 
 st.title("🧵 Powerloom Production & Merchant Hisab")
 st.caption(
-    "Bhiwandi / Malegaon Loom Calculator — Tana (Warp), Bana (Weft 60kg Bags), GSM & Job-Work Billing"
+    "Bhiwandi / Malegaon Loom Calculator — Tana (Warp), Bana (60kg Bags), GSM & Majduri Billing"
 )
 
 nav_mode = st.radio(
@@ -201,17 +203,6 @@ if nav_mode.startswith("🧮"):
                     step=1,
                     key="num_beams_supplied",
                 )
-                b_lbl = (
-                    "Length per Beam (meters)"
-                    if is_indian
-                    else "Length per Beam (yards)"
-                )
-                st.number_input(
-                    b_lbl,
-                    min_value=1.0,
-                    step=10.0,
-                    key="length_per_beam_input",
-                )
             else:
                 o_lbl = (
                     "Target Order Length (meters)"
@@ -231,14 +222,44 @@ if nav_mode.startswith("🧮"):
                     key="num_beams_target",
                 )
 
+        if is_beam_mode:
+            st.radio(
+                "Beam Measurement Available (Beam Ka Map):",
+                [
+                    "Length per Beam (Meters / Yards)",
+                    "Net Yarn Weight per Beam (Kg — Sized Tana Weight)",
+                ],
+                horizontal=True,
+                key="beam_measure_basis",
+            )
+            if st.session_state["beam_measure_basis"].startswith("Length"):
+                b_lbl = (
+                    "Length per Beam (meters)"
+                    if is_indian
+                    else "Length per Beam (yards)"
+                )
+                st.number_input(
+                    b_lbl,
+                    min_value=1.0,
+                    step=10.0,
+                    key="length_per_beam_input",
+                )
+            else:
+                st.number_input(
+                    "Net Sized Tana Weight per Beam (kg — excl. empty pipe weight)",
+                    min_value=1.0,
+                    step=1.0,
+                    key="weight_per_beam_kg",
+                )
+
     with st.expander(
-        "2. Loom Setting & Allowances (Fanny, Kinari, Sikudan, Kaanji)",
+        "2. Loom Setting & Allowances (Fani, Kinari, Sikudan, Kaanji)",
         expanded=False,
     ):
         c1, c2 = st.columns(2)
         with c1:
             st.number_input(
-                "Ends Per Dent (Fanny Bharai)",
+                "Ends Per Dent (Fani Bharai)",
                 min_value=1,
                 step=1,
                 key="ends_per_dent",
@@ -308,13 +329,19 @@ if nav_mode.startswith("🧮"):
                 key="gaiting_hrs",
             )
 
-    with st.expander("4. Majuri / Billing & Kharcha Details", expanded=True):
+    with st.expander(
+        "4. Majduri / Billing & Kharcha Details (Merchant → Loom Owner)",
+        expanded=True,
+    ):
+        st.caption(
+            "Note: Below Majduri rate is what the Merchant/Marwadi pays the Loom Owner (for worker pagaar, use the Pagaar app)."
+        )
         c1, c2 = st.columns(2)
         with c1:
             st.text_input("Currency", key="curr")
         with c2:
             st.number_input(
-                "Daily Kharcha / Loom (Bijli + Staff)",
+                "Daily Karkhana Kharcha / Loom (Bijli + Staff)",
                 min_value=0.0,
                 step=10.0,
                 key="daily_cost",
@@ -324,14 +351,19 @@ if nav_mode.startswith("🧮"):
             jc1, jc2 = st.columns(2)
             with jc1:
                 st.selectbox(
-                    "Majuri Rate Basis",
-                    ["Rate per Pick (Paise/Pick)", "Fixed Rate per Meter (₹/m)"],
+                    "Merchant Majduri Rate Basis",
+                    [
+                        "Rate per Pick (Merchant → Loom Owner)",
+                        "Fixed Rate per Meter (Merchant → Loom Owner)",
+                    ],
                     key="billing_mode",
                 )
             with jc2:
-                if st.session_state["billing_mode"].startswith("Rate per Pick"):
+                if st.session_state["billing_mode"].startswith(
+                    "Rate per Pick"
+                ):
                     st.number_input(
-                        "Rate per Pick (₹/pick)",
+                        "Merchant Majduri Rate per Pick (₹/pick)",
                         min_value=0.001,
                         step=0.01,
                         format="%.3f",
@@ -339,7 +371,7 @@ if nav_mode.startswith("🧮"):
                     )
                 else:
                     st.number_input(
-                        "Fixed Rate per Meter (₹/m)",
+                        "Merchant Fixed Majduri per Meter (₹/m)",
                         min_value=0.01,
                         step=0.50,
                         key="direct_rate_meter",
@@ -373,7 +405,7 @@ if nav_mode.startswith("🧮"):
                     key="grey_sell_rate_m",
                 )
 # ==============================================================================
-# CORE TEXTILE, 60KG WEFT BAG & HISAB CALCULATIONS
+# CORE TEXTILE, BEAM WEIGHT/LENGTH, 60KG BAG & 4-GSM CALCULATIONS
 # ==============================================================================
 YDS_TO_METERS = 0.9144
 LBS_TO_KG = 0.45359237
@@ -382,6 +414,9 @@ DENIER_NE_CONST = 5314.96
 
 is_indian = st.session_state["unit_system"].startswith("Indian")
 is_beam_mode = st.session_state["order_mode"].startswith("Ready Beams")
+is_beam_weight_basis = st.session_state["beam_measure_basis"].startswith(
+    "Net Yarn Weight"
+)
 w_den = st.session_state["warp_yarn_unit"].startswith("Denier")
 f_den = st.session_state["weft_yarn_unit"].startswith("Denier")
 
@@ -428,10 +463,17 @@ fabric_spec_header = (
     f"{warp_spec_str} x {weft_spec_str} / {epi:g} x {ppi:g}"
 )
 
+reed_count_dpi = epi / ends_per_dent
+fani_count_stockport = reed_count_dpi * 2.0
+reed_width_in = finished_width_in * (1 + (weft_crimp / 100.0))
+body_warp_ends = math.ceil(epi * reed_width_in)
+total_warp_ends = body_warp_ends + selvedge_ends
+
 warp_contraction_factor = (1 + (warp_crimp / 100.0)) * (
     1 + (waste_pct / 100.0)
 )
 
+# Resolve Beam Length & Expected Cloth Length from whichever basis was chosen
 if not is_beam_mode:
     order_in = float(st.session_state["order_length_input"])
     if is_indian:
@@ -445,25 +487,37 @@ if not is_beam_mode:
     beam_count_used = int(st.session_state["num_beams_target"])
 else:
     beam_count_used = int(st.session_state["num_beams_supplied"])
-    len_per_beam = float(st.session_state["length_per_beam_input"])
-    total_supplied_beam = beam_count_used * len_per_beam
-    if is_indian:
-        warp_beam_meters = total_supplied_beam
-        warp_beam_yds = warp_beam_meters / YDS_TO_METERS
+    if not is_beam_weight_basis:
+        len_per_beam = float(st.session_state["length_per_beam_input"])
+        total_supplied_beam = beam_count_used * len_per_beam
+        if is_indian:
+            warp_beam_meters = total_supplied_beam
+            warp_beam_yds = warp_beam_meters / YDS_TO_METERS
+        else:
+            warp_beam_yds = total_supplied_beam
+            warp_beam_meters = warp_beam_yds * YDS_TO_METERS
     else:
-        warp_beam_yds = total_supplied_beam
+        # Calculate beam yards directly from Net Sized Tana Weight per Beam (kg)
+        total_sized_beam_kg = beam_count_used * float(
+            st.session_state["weight_per_beam_kg"]
+        )
+        raw_beam_kg_from_wt = total_sized_beam_kg / (1 + (sizing_pct / 100.0))
+        raw_beam_lbs_from_wt = raw_beam_kg_from_wt / LBS_TO_KG
+        total_warp_yds_from_wt = (
+            raw_beam_lbs_from_wt * warp_ne * YARDS_PER_LB_1NE
+        )
+        warp_beam_yds = (
+            total_warp_yds_from_wt / total_warp_ends
+            if total_warp_ends > 0
+            else 0.0
+        )
         warp_beam_meters = warp_beam_yds * YDS_TO_METERS
+
     order_length_yds = warp_beam_yds / warp_contraction_factor
     order_length_meters = order_length_yds * YDS_TO_METERS
 
 beam_yds_each = warp_beam_yds / beam_count_used
 beam_meters_each = warp_beam_meters / beam_count_used
-
-reed_count_dpi = epi / ends_per_dent
-fanny_count_stockport = reed_count_dpi * 2.0
-reed_width_in = finished_width_in * (1 + (weft_crimp / 100.0))
-body_warp_ends = math.ceil(epi * reed_width_in)
-total_warp_ends = body_warp_ends + selvedge_ends
 
 # Tana (Warp) & Bana (Weft) Weights
 warp_total_yds = total_warp_ends * warp_beam_yds
@@ -472,6 +526,7 @@ raw_warp_kg = raw_warp_lbs * LBS_TO_KG
 
 sized_warp_lbs = raw_warp_lbs * (1 + (sizing_pct / 100.0))
 sized_warp_kg = sized_warp_lbs * LBS_TO_KG
+sized_kg_per_beam = sized_warp_kg / beam_count_used
 
 total_picks_order = order_length_yds * 36.0 * ppi
 weft_total_yds = ((total_picks_order * reed_width_in) / 36.0) * (
@@ -493,11 +548,10 @@ meters_per_weft_bag = (
     else 0.0
 )
 
-# GSM (Standard Technical, Local Market 25.6, and Kora Taka Loom-State)
+# All 4 GSM Metrics (Standard, Kora Taka Standard, Local 25.6, Kora Taka Local)
 warp_gsm = (epi / warp_ne) * (1 + (warp_crimp / 100.0)) * 23.25
 weft_gsm = (ppi / weft_ne) * (1 + (weft_crimp / 100.0)) * 23.25
 standard_gsm = warp_gsm + weft_gsm
-local_market_gsm = ((epi / warp_ne) + (ppi / weft_ne)) * 25.6
 
 warp_in_cloth_kg = sized_warp_kg / (1 + (waste_pct / 100.0))
 weft_in_cloth_kg = weft_kg / (1 + (waste_pct / 100.0))
@@ -505,15 +559,30 @@ expected_grey_cloth_kg = warp_in_cloth_kg + weft_in_cloth_kg
 
 finished_width_m = finished_width_in * 0.0254
 cloth_area_sq_m = order_length_meters * finished_width_m
-sized_grey_gsm = (
+kora_taka_gsm_std = (
     (expected_grey_cloth_kg * 1000.0) / cloth_area_sq_m
     if cloth_area_sq_m > 0
     else 0.0
 )
 
+local_market_gsm = ((epi / warp_ne) + (ppi / weft_ne)) * 25.6
+local_warp_gsm = (epi / warp_ne) * 25.6
+local_weft_gsm = (ppi / weft_ne) * 25.6
+selvedge_factor = total_warp_ends / body_warp_ends if body_warp_ends > 0 else 1.0
+kora_taka_gsm_local = (
+    local_warp_gsm * selvedge_factor * (1 + (sizing_pct / 100.0))
+) + local_weft_gsm
+
+# Cover Factor (Kapda Ghansav / Bharav)
 warp_cf = epi / math.sqrt(warp_ne)
 weft_cf = ppi / math.sqrt(weft_ne)
 cloth_cf = warp_cf + weft_cf - ((warp_cf * weft_cf) / 28.0)
+if cloth_cf < 17.0:
+    cf_status = "Loose / Open Weave (Halka / Jaali Kapda)"
+elif cloth_cf <= 24.0:
+    cf_status = "Standard Medium Weave (Normal Plain Kapda)"
+else:
+    cf_status = "Tight / Heavy Weave (Ghan / Bhari Kapda)"
 
 # Production & Schedule
 picks_per_hr = rpm * 60.0 * (eff_pct / 100.0)
@@ -538,7 +607,7 @@ shed_gaiting_days = (
 )
 total_delivery_days = weaving_days + shed_gaiting_days
 
-# Billing & Profit
+# Majduri Billing & Profit
 shed_daily_cost = daily_cost * num_looms
 total_operating_expense = total_delivery_days * shed_daily_cost
 
@@ -581,13 +650,13 @@ if nav_mode.startswith("🧮"):
     m1, m2 = st.columns(2)
     with m1:
         st.metric(
-            "Total Kora Kapda & Fanny",
+            "Total Kora Kapda & Fani",
             (
                 f"{order_length_meters:,.1f} m"
                 if is_indian
                 else f"{order_length_yds:,.1f} yds"
             ),
-            f"{fanny_count_stockport:.0f}s Fanny ({reed_count_dpi:.1f} DPI)",
+            f"{fani_count_stockport:.0f}s Fani ({reed_count_dpi:.1f} DPI) | {sized_kg_per_beam:.1f} kg/beam",
         )
         st.metric(
             "Bana (Weft) Bags Needed",
@@ -596,12 +665,12 @@ if nav_mode.startswith("🧮"):
         )
     with m2:
         st.metric(
-            "GSM (Local vs Kora Taka)",
-            f"Local: {local_market_gsm:.1f} GSM",
-            f"Kora Loom GSM: {sized_grey_gsm:.1f} | Std: {standard_gsm:.1f}",
+            "Standard GSM (Pure vs Kora Taka)",
+            f"Std: {standard_gsm:.1f} | Kora Taka: {kora_taka_gsm_std:.1f}",
+            f"Local (25.6): {local_market_gsm:.1f} | Kora Taka Local: {kora_taka_gsm_local:.1f}",
         )
         st.metric(
-            "Net Bachat (Order Profit)",
+            "Net Bachat (Merchant Majduri Profit)",
             f"{curr} {net_profit_order:,.2f}",
             f"Total Bill: {curr} {gross_revenue_order:,.2f} ({total_delivery_days:.1f} days)",
         )
@@ -614,12 +683,12 @@ if nav_mode.startswith("🧮"):
             f"{order_length_meters:,.1f} meters ({order_length_yds:,.1f} yards)"
         )
         reed_str = (
-            f"{fanny_count_stockport:.0f}s Fanny / {reed_count_dpi:.1f} DPI "
+            f"{fani_count_stockport:.0f}s Fani / {reed_count_dpi:.1f} DPI "
             f"({ends_per_dent} taar/dent)"
         )
         beam_str = (
             f"{warp_beam_meters:,.1f} meters ({beam_meters_each:,.1f} m/beam "
-            f"across {beam_count_used} {beam_word})"
+            f"| {sized_kg_per_beam:,.2f} kg/beam across {beam_count_used} {beam_word})"
         )
         warp_wt_str = f"{raw_warp_kg:,.2f} kg  |  {raw_warp_lbs:,.2f} lbs"
         sized_wt_str = (
@@ -642,12 +711,12 @@ if nav_mode.startswith("🧮"):
             f"{order_length_yds:,.1f} yards ({order_length_meters:,.1f} meters)"
         )
         reed_str = (
-            f"{reed_count_dpi:.1f} DPI / {fanny_count_stockport:.0f}s Fanny "
+            f"{reed_count_dpi:.1f} DPI / {fani_count_stockport:.0f}s Fani "
             f"({ends_per_dent} taar/dent)"
         )
         beam_str = (
             f"{warp_beam_yds:,.1f} yards ({beam_yds_each:,.1f} yds/beam "
-            f"across {beam_count_used} {beam_word})"
+            f"| {sized_kg_per_beam:,.2f} kg/beam across {beam_count_used} {beam_word})"
         )
         warp_wt_str = f"{raw_warp_lbs:,.2f} lbs  |  {raw_warp_kg:,.2f} kg"
         sized_wt_str = (
@@ -674,23 +743,24 @@ if nav_mode.startswith("🧮"):
         f"Quality Spec   : {fabric_spec_header} | Panna (Width): {finished_width_in:g}\"\n"
         f"Expected Kapda : {order_vol_str}\n"
         "---------------------------------------------------------------------------\n\n"
-        "1. FANNY (REED) & TANA BEAM SETTING\n"
-        f"   • Fanny / Reed Needed    : {reed_str}\n"
+        "1. FANI (REED) & TANA BEAM SETTING\n"
+        f"   • Fani / Reed Needed     : {reed_str}\n"
         f"   • Reed Panna (Spread)    : {reed_width_in:.2f} inches (incl. {weft_crimp}% bana sikudan)\n"
         f"   • Body Tana Ends         : {body_warp_ends:,} taar\n"
         f"   • Total Tana Ends        : {total_warp_ends:,} taar (incl. {selvedge_ends} kinari taar)\n"
-        f"   • Total Beam Length      : {beam_str}\n\n"
+        f"   • Total Beam Spec        : {beam_str}\n\n"
         "2. TANA (WARP) & BANA (WEFT 60KG BAG) REQUIREMENT\n"
         f"   • Raw Tana Weight        : {warp_wt_str}\n"
         f"   • Sized Tana (With Kaanji): {sized_wt_str}\n"
         f"   • Total Bana (Weft) Needed: {weft_wt_str}\n"
         f"   • 1 Bag ({bag_wt_kg:g} kg) Output : ~{meters_per_weft_bag:,.1f} meters kapda per bag\n"
         f"   • TOTAL RAW YARN (Tana+Bana): {tot_wt_str}\n\n"
-        "3. KAPDA QUALITY & GSM DETAILS\n"
-        f"   • Local Market GSM (25.6): {local_market_gsm:.1f} g/m² (Bhiwandi/Malegaon market formula)\n"
-        f"   • Standard Technical GSM : {standard_gsm:.1f} g/m² (exact crimp formula)\n"
-        f"   • Kora Taka GSM (Loom)   : {sized_grey_gsm:.1f} g/m² (with {sizing_pct}% kaanji & kinari)\n"
-        f"   • Cover Factor           : K1 = {warp_cf:.2f} | K2 = {weft_cf:.2f} | Cloth = {cloth_cf:.2f}\n\n"
+        "3. KAPDA QUALITY, GSM & GHANSAV (COVER FACTOR)\n"
+        f"   • Standard Technical GSM      : {standard_gsm:.1f} g/m² (pure yarn + exact crimp)\n"
+        f"   • Kora Taka GSM (Standard)    : {kora_taka_gsm_std:.1f} g/m² (with {sizing_pct}% kaanji & kinari)\n"
+        f"   • Local Market GSM (25.6)     : {local_market_gsm:.1f} g/m² (Bhiwandi/Malegaon shortcut)\n"
+        f"   • Kora Taka GSM (Local 25.6)  : {kora_taka_gsm_local:.1f} g/m² (local shortcut + kaanji & kinari)\n"
+        f"   • Kapda Ghansav / Cover Factor: K1 = {warp_cf:.2f} | K2 = {weft_cf:.2f} | Total = {cloth_cf:.2f} ({cf_status})\n\n"
         f"4. LOOM PRODUCTION & DELIVERY TIME ({loom_label})\n"
         f"   • Speed & Efficiency     : {rpm:g} RPM @ {eff_pct:g}% ({working_hrs_per_day:g} hrs/day)\n"
         f"   • 1-Loom Daily Output    : {out_1loom_str}\n"
@@ -698,9 +768,9 @@ if nav_mode.startswith("🧮"):
         f"   • Pure Weaving Days      : {weaving_days:.2f} days\n"
         f"   • Beam Gaanth / Knotting : {shed_gaiting_days:.2f} days ({beam_count_used} {beam_word} × {gaiting_hrs:g} hrs)\n"
         f"   • TOTAL DELIVERY TIME    : {total_delivery_days:.2f} days\n\n"
-        "5. MAJURI BILLING & BACHAT (PROFITABILITY)\n"
+        "5. MAJDURI BILLING & BACHAT (MERCHANT → LOOM OWNER)\n"
         f"   • Business Model         : {st.session_state['business_model']}\n"
-        f"   • Rate / Meter           : {curr} {rate_per_meter:,.2f} / meter  ({billing_note})\n"
+        f"   • Majduri Rate / Meter   : {curr} {rate_per_meter:,.2f} / meter  ({billing_note})\n"
         f"   • Gross Order Billing    : {curr} {gross_revenue_order:,.2f}\n"
         f"   • Yarn & Kaanji Cost     : {curr} {(raw_material_cost_order + sizing_cost_order):,.2f}\n"
         f"   • Karkhana Kharcha       : {curr} {total_operating_expense:,.2f} ({total_delivery_days:.2f} days @ {curr} {shed_daily_cost:,.2f}/day)\n"
@@ -716,21 +786,24 @@ if nav_mode.startswith("🧮"):
         "Timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "Quality_Spec": fabric_spec_header,
         "Panna_Inches": round(finished_width_in, 2),
-        "Fanny": round(fanny_count_stockport, 1),
+        "Fani": round(fani_count_stockport, 1),
         "Total_Tana_Taar": total_warp_ends,
         "Beams": beam_count_used,
         "Meters_Per_Beam": round(beam_meters_each, 2),
+        "Sized_Kg_Per_Beam": round(sized_kg_per_beam, 2),
         "Expected_Cloth_Meters": round(order_length_meters, 2),
         "Raw_Tana_Kg": round(raw_warp_kg, 2),
         "Sized_Tana_Kg": round(sized_warp_kg, 2),
         "Total_Bana_Kg": round(weft_kg, 2),
         "Bana_Bags_60kg": round(total_weft_bags_exact, 2),
-        "Local_GSM_25_6": round(local_market_gsm, 2),
         "Standard_GSM": round(standard_gsm, 2),
-        "Kora_Taka_GSM": round(sized_grey_gsm, 2),
-        "Rate_Per_Meter": round(rate_per_meter, 2),
+        "Kora_Taka_GSM_Std": round(kora_taka_gsm_std, 2),
+        "Local_GSM_25_6": round(local_market_gsm, 2),
+        "Kora_Taka_GSM_Local": round(kora_taka_gsm_local, 2),
+        "Cover_Factor_Ghansav": round(cloth_cf, 2),
+        "Majduri_Rate_Meter": round(rate_per_meter, 2),
         "Gross_Billing": round(gross_revenue_order, 2),
-        "Net_Profit": round(net_profit_order, 2),
+        "Net_Bachat": round(net_profit_order, 2),
     }
     csv_buf = io.StringIO()
     w = csv.DictWriter(csv_buf, fieldnames=list(csv_row.keys()))
@@ -760,7 +833,7 @@ if nav_mode.startswith("🧮"):
 elif nav_mode.startswith("⚖️"):
     st.subheader("⚖️ Merchant / Marwadi Mal Hisab (Beams & 60 kg Weft Bags)")
     st.caption(
-        f"Active Program: **{fabric_spec_header}** | {beam_count_used} Beams ({warp_beam_meters:,.1f} m) → Expected Total Cloth: **{order_length_meters:,.1f} m**"
+        f"Active Program: **{fabric_spec_header}** | {beam_count_used} Beams ({warp_beam_meters:,.1f} m / {sized_warp_kg:,.1f} kg) → Expected Total Cloth: **{order_length_meters:,.1f} m**"
     )
 
     hc1, hc2 = st.columns(2)
@@ -769,8 +842,8 @@ elif nav_mode.startswith("⚖️"):
         st.selectbox(
             "How do you want to enter Tana (Warp) weight?",
             [
-                "Auto-Calculate From Beam Meters",
-                "Enter Beam Slip Weight Manually (kg)",
+                "Auto-Calculate From Beam Input",
+                "Enter Beam Slip Raw Tana Weight Manually (kg)",
             ],
             key="tana_weight_mode",
         )
@@ -825,8 +898,9 @@ elif nav_mode.startswith("⚖️"):
     loose_kg = float(st.session_state["loose_weft_kg"])
     weft_received_kg = (bags_rec * bag_kg) + loose_kg
 
-    # How much cloth can be woven with the bags received so far?
-    weft_kg_per_meter = weft_kg / order_length_meters if order_length_meters > 0 else 0
+    weft_kg_per_meter = (
+        weft_kg / order_length_meters if order_length_meters > 0 else 0.0
+    )
     weavable_meters_from_bags = (
         weft_received_kg / weft_kg_per_meter if weft_kg_per_meter > 0 else 0.0
     )
@@ -843,7 +917,6 @@ elif nav_mode.startswith("⚖️"):
     )
     actual_taka_kg = float(st.session_state["actual_cloth_wt_kg"])
 
-    # Expected cloth weight corresponding to the weft bags received (capped at full beam)
     fraction_woven = min(
         1.0, weft_received_kg / weft_kg if weft_kg > 0 else 0.0
     )
@@ -952,7 +1025,8 @@ else:
                             if k in DEFAULTS:
                                 st.session_state[k] = v
                         st.session_state["calc_flash"] = (
-                            f"Loaded '{rec['program_name']}'! Switch to Section 1 or 2 to view."
+                            f"Loaded '{rec['program_name']}'! "
+                            "Switch to Section 1 or 2 to view."
                         )
                         st.rerun()
                 with b_del:
