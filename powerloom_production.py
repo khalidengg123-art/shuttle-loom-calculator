@@ -108,6 +108,9 @@ st.caption(
     "Bhiwandi / Malegaon Loom Calculator — Tana (Warp), Bana (60kg Bags), GSM & Majduri Billing"
 )
 
+if "_pending_nav" in st.session_state:
+    st.session_state["nav_mode"] = st.session_state.pop("_pending_nav")
+
 nav_mode = st.radio(
     "👇 Select Section:",
     [
@@ -1341,9 +1344,13 @@ else:
                             else:
                                 st.session_state[k] = str(raw_v)
 
-                        st.session_state["nav_mode"] = (
+                        # st.session_state["nav_mode"] = (
+                        #     "🧮 1. Program & Yarn Calculator"
+                        # )
+                        st.session_state["_pending_nav"] = (
                             "🧮 1. Program & Yarn Calculator"
-                        )
+                    )
+
                         st.session_state["calc_flash"] = (
                             f"Loaded '{rec['program_name']}' successfully!"
                         )
