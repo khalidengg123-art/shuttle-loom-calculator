@@ -6,7 +6,7 @@ import streamlit as st
 from supabase import create_client
 
 st.set_page_config(
-    page_title="Bhiwandi / Malegaon Powerloom Calculator",
+    page_title="Khalid Powerloom Calculator",
     page_icon="🧵",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -117,7 +117,7 @@ if "calc_flash" in st.session_state:
 
 st.title("🧵 Powerloom Production & Merchant Hisab")
 st.caption(
-    "Bhiwandi / Malegaon Loom Calculator — Tana (Warp), Bana (60kg Bags), GSM & Majduri Billing"
+    "Khalid Loom Calculator — Tana (Warp), Bana (60kg Bags), GSM & Majduri Billing"
 )
 
 if "_pending_nav" in st.session_state:
@@ -843,7 +843,7 @@ if nav_mode.startswith("🧮"):
         "3. KAPDA QUALITY, GSM & GHANSAV (COVER FACTOR)\n"
         f"   • Standard Technical GSM      : {standard_gsm:.1f} g/m² (pure yarn + exact crimp)\n"
         f"   • Kora Taka GSM (Standard)    : {kora_taka_gsm_std:.1f} g/m² (with {sizing_pct:g}% kaanji & {selvedge_ends} kinari taar)\n"
-        f"   • Local Market GSM (25.6)     : {local_market_gsm:.1f} g/m² (Bhiwandi/Malegaon pure yarn formula)\n"
+        f"   • Local Market GSM (25.6)     : {local_market_gsm:.1f} g/m² (Indian pure yarn formula)\n"
         f"   • Kora Taka GSM (Local 25.6)  : {kora_taka_gsm_local:.1f} g/m² (with {sizing_pct:g}% kaanji & {selvedge_ends} kinari taar)\n"
         f"   • Kapda Ghansav / Cover Factor: K1 = {warp_cf:.2f} | K2 = {weft_cf:.2f} | Total = {cloth_cf:.2f} ({cf_status})"
     )
@@ -871,7 +871,7 @@ if nav_mode.startswith("🧮"):
 
     report = (
         "===========================================================================\n"
-        f"     POWERLOOM PRODUCTION & COSTING REPORT - BHIWANDI / MALEGAON ({loom_label})\n"
+        f"     POWERLOOM PRODUCTION & COSTING REPORT - BURHANPUR ({loom_label})\n"
         "===========================================================================\n"
         f"Mode & Units   : {st.session_state['order_mode']} | {st.session_state['unit_system']}\n"
         f"Quality Spec   : {fabric_spec_header} | Panna (Width): {finished_width_in:g}\"\n"
@@ -1052,7 +1052,7 @@ if nav_mode.startswith("🧮"):
 
 #     report = (
 #         "===========================================================================\n"
-#         f"     POWERLOOM PRODUCTION & COSTING REPORT - BHIWANDI / MALEGAON ({loom_label})\n"
+#         f"     POWERLOOM PRODUCTION & COSTING REPORT - BURHANPUR ({loom_label})\n"
 #         "===========================================================================\n"
 #         f"Mode & Units   : {st.session_state['order_mode']} | {st.session_state['unit_system']}\n"
 #         f"Quality Spec   : {fabric_spec_header} | Panna (Width): {finished_width_in:g}\"\n"
