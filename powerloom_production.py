@@ -96,9 +96,21 @@ DEFAULTS = {
     "actual_cloth_wt_kg": 310.0,
 }
 
-for k, v in DEFAULTS.items():
-    if k not in st.session_state:
-        st.session_state[k] = v
+# for k, v in DEFAULTS.items():
+#     if k not in st.session_state:
+#         st.session_state[k] = v
+
+persisted = st.session_state.setdefault("persisted", dict(DEFAULTS))
+
+if "_pending_nav" in st.session_state:
+    st.session_state["nav_mode"] = st.session_state.pop("_pending_nav")
+    persisted["nav_mode"] = st.session_state["nav_mode"]
+
+for k, default_val in DEFAULTS.items():
+    if k in st.session_state:
+        persisted[k] = st.session_state[k]
+    else:
+        st.session_state[k] = persisted.get(k, default_val)
 
 if "calc_flash" in st.session_state:
     st.success(st.session_state.pop("calc_flash"))
@@ -1270,9 +1282,7 @@ elif nav_mode.startswith("⚖️"):
         "===========================================================================\n"
     )
     st.code(hisab_box, language="text")
-# ==============================================================================
-# MODE 3: SAVED LOTS (CLOUD DB — SEARCH, LOAD, OVERWRITE & SAVE)
-# ==============================================================================
+
 # ==============================================================================
 # MODE 3: SAVED LOTS (CLOUD DB — SEARCH, LOAD, OVERWRITE & SAVE)
 # ==============================================================================
@@ -1334,22 +1344,44 @@ else:
                                 continue
                             raw_v = saved_inputs.get(k, default_val)
                             if raw_v is None:
-                                st.session_state[k] = default_val
+                                clean_v = default_val
                             elif isinstance(default_val, bool):
-                                st.session_state[k] = bool(raw_v)
+                                clean_v = bool(raw_v)
                             elif isinstance(default_val, int):
-                                st.session_state[k] = int(float(raw_v))
+                                clean_v = int(float(raw_v))
                             elif isinstance(default_val, float):
-                                st.session_state[k] = float(raw_v)
+                                clean_v = float(raw_v)
                             else:
-                                st.session_state[k] = str(raw_v)
+                                clean_v = str(raw_v)
+                            st.session_state[k] = clean_v
+                            persisted[k] = clean_v
 
-                        # st.session_state["nav_mode"] = (
-                        #     "🧮 1. Program & Yarn Calculator"
-                        # )
                         st.session_state["_pending_nav"] = (
                             "🧮 1. Program & Yarn Calculator"
-                    )
+                        )
+
+                    #     saved_inputs = rec.get("inputs_json") or {}
+                    #     for k, default_val in DEFAULTS.items():
+                    #         if k == "nav_mode":
+                    #             continue
+                    #         raw_v = saved_inputs.get(k, default_val)
+                    #         if raw_v is None:
+                    #             st.session_state[k] = default_val
+                    #         elif isinstance(default_val, bool):
+                    #             st.session_state[k] = bool(raw_v)
+                    #         elif isinstance(default_val, int):
+                    #             st.session_state[k] = int(float(raw_v))
+                    #         elif isinstance(default_val, float):
+                    #             st.session_state[k] = float(raw_v)
+                    #         else:
+                    #             st.session_state[k] = str(raw_v)
+
+                    #     # st.session_state["nav_mode"] = (
+                    #     #     "🧮 1. Program & Yarn Calculator"
+                    #     # )
+                    #     st.session_state["_pending_nav"] = (
+                    #         "🧮 1. Program & Yarn Calculator"
+                    # )
 
                         st.session_state["calc_flash"] = (
                             f"Loaded '{rec['program_name']}' successfully!"
@@ -1393,10 +1425,11 @@ else:
                         st.error("Enter a Lot Name.")
                     else:
                         payload = {
-                            k: st.session_state["persisted"].get(k, v)
+                            k: persisted.get(k, v)
                             for k, v in DEFAULTS.items()
                             if k != "nav_mode"
                         }
+
 
                         # payload = {
                         #     k: st.session_state.get(k, v)
@@ -1445,10 +1478,11 @@ else:
                     #     if k != "nav_mode"
                     # }
                     payload = {
-                        k: st.session_state["persisted"].get(k, v)
+                        k: persisted.get(k, v)
                         for k, v in DEFAULTS.items()
-                        if k != "nav_mode"                        
+                        if k != "nav_mode"
                     }
+
                     supabase.table("loom_programs").update(
                         {
                             "program_name": prog_name_in.strip(),
