@@ -212,8 +212,13 @@ if action_mode.startswith("📝"):
             selected_quality = st.selectbox(
                 "🧵 Cloth Quality", list(rate_map.keys())
             )
-            rate_m = float(rate_map[selected_quality]["rate_per_meter"])
-            st.info(f"Wage Rate: **₹ {rate_m:.2f} per meter**")
+            q_info = rate_map[selected_quality]
+            rate_m = float(q_info["rate_per_meter"])
+            q_ppi_val = float(q_info.get("ppi") or 0.0)
+            st.info(
+                f"Wage Rate: **₹ {rate_m:.2f} per meter** "
+                f"(₹ {rate_m * 100:,.2f} / 100m Taka | {q_ppi_val:g} PPI)"
+            )
 
         # Live running balance (last 14 days so recent work never hides)
         recent_cutoff = today - timedelta(days=14)
@@ -252,7 +257,6 @@ if action_mode.startswith("📝"):
         b1.metric("Total Meters", f"{wk_m:,.2f} m")
         b2.metric("Kharchi Taken", f"₹ {wk_adv:,.2f}")
         b3.metric("Net Payable", f"₹ {wk_net:,.2f}")
-
         st.divider()
         st.subheader(
             f"Enter / Edit Loom Taggi & Kharchi for {work_date} ({shift_name})"
@@ -662,7 +666,6 @@ elif action_mode.startswith("💰"):
 
                 st.markdown("**1. Overall Net Payout Summary**")
                 st.dataframe(out_df, use_container_width=True, hide_index=True)
-
                 st.markdown(
                     "**2. Date-Wise & Shift-Wise Work Breakdown "
                     "(Exact Verification)**"
@@ -801,9 +804,6 @@ elif action_mode.startswith("💰"):
                         mime="text/plain",
                         use_container_width=True,
                     )
-
-
-### Part 6: Mode 3 (Guided Setup for Adding Weavers & Fabric Rates)
 # ==============================================================================
 # MODE 3: SIMPLE SETUP (ADD WORKER OR FABRIC RATE)
 # ==============================================================================
@@ -854,20 +854,66 @@ else:
     r1, r2, r3 = st.columns(3)
     with r1:
         q_name = st.text_input(
-            "Cloth Quality Name", placeholder="e.g. 40x60 Poplin"
+            "Cloth Quality Name", placeholder="e.g. 27x60 Grey 28x28"
         )
     with r2:
-        q_ppi = st.number_input("PPI", min_value=1.0, value=68.0, step=1.0)
+        q_ppi = st.number_input(
+            "Quality PPI (Pick)", min_value=1.0, value=28.0, step=1.0
+        )
     with r3:
         rate_type = st.selectbox(
-            "Rate Type", ["Rate per Meter (₹/m)", "Rate per Pick (₹/pick)"]
+            "Rate Type",
+            [
+                "Pick Slab Rate (e.g. 10 Pick = 100m @ ₹1.01/m)",
+                "Rate per Meter (₹/m)",
+                "Rate per Pick (₹/pick)",
+            ],
         )
 
-    if rate_type.startswith("Rate per Meter"):
+    if rate_type.startswith("Pick Slab"):
+        s1, s2, s3 = st.columns(3)
+        with s1:
+            base_pick = st.number_input(
+                "Base Pick Benchmark",
+                min_value=1.0,
+                value=10.0,
+                step=1.0,
+            )
+        with s2:
+            slab_meters = st.number_input(
+                "Base Taka Length (m)",
+                min_value=1.0,
+                value=100.0,
+                step=10.0,
+            )
+        with s3:
+            slab_rate_per_m = st.number_input(
+                "Base Rate per 1m at Base Pick (₹/m)",
+                min_value=0.01,
+                value=1.01,
+                step=0.01,
+                format="%.2f",
+            )
+
+        base_taka_rs = slab_meters * slab_rate_per_m
+        m_rate = round((float(q_ppi) / float(base_pick)) * float(slab_rate_per_m), 4)
+        p_rate = round(m_rate / float(q_ppi), 5)
+        st.info(
+            f"Slab Rule: **{base_pick:g} Pick = {slab_meters:g}m @ ₹ {slab_rate_per_m:.2f}/m** "
+            f"(₹ {base_taka_rs:,.2f} per {slab_meters:g}m taka)  →  "
+            f"At **{q_ppi:g} PPI**: **₹ {m_rate:.2f} / meter** "
+            f"(**₹ {m_rate * slab_meters:,.2f}** per {slab_meters:g}m taka | "
+            f"₹ {p_rate:.4f}/pick)"
+        )
+    elif rate_type.startswith("Rate per Meter"):
         m_rate = st.number_input(
             "Worker Rate per Meter (₹)", min_value=0.01, value=3.06, step=0.10
         )
-        p_rate = round(m_rate / q_ppi, 5)
+        p_rate = round(m_rate / float(q_ppi), 5)
+        st.info(
+            f"Rate: **₹ {m_rate:.2f} / meter** "
+            f"(₹ {m_rate * 100:,.2f} per 100m taka | ₹ {p_rate:.4f}/pick)"
+        )
     else:
         p_rate = st.number_input(
             "Worker Rate per Pick (₹)",
@@ -876,8 +922,11 @@ else:
             step=0.005,
             format="%.4f",
         )
-        m_rate = round(q_ppi * p_rate, 4)
-        st.info(f"Calculated Rate: **₹ {m_rate:.2f} per meter**")
+        m_rate = round(float(q_ppi) * p_rate, 4)
+        st.info(
+            f"Calculated Rate: **₹ {m_rate:.2f} per meter** "
+            f"(₹ {m_rate * 100:,.2f} per 100m taka)"
+        )
 
     if st.button(
         "➕ SAVE FABRIC RATE", type="primary", use_container_width=True
@@ -896,15 +945,20 @@ else:
                 on_conflict="quality_name",
             ).execute()
             st.session_state["simple_flash"] = (
-                f"Saved rate for '{qn}' (₹ {m_rate:.2f}/m)!"
+                f"Saved rate for '{qn}' (₹ {m_rate:.2f}/m | "
+                f"₹ {m_rate * 100:,.2f} per 100m)!"
             )
             st.rerun()
 
     if rates_list:
+        disp_rates = pd.DataFrame(rates_list)[
+            ["quality_name", "ppi", "rate_per_meter", "rate_per_pick"]
+        ].copy()
+        disp_rates["Rate / 100m Taka (₹)"] = (
+            disp_rates["rate_per_meter"].astype(float) * 100.0
+        ).round(2)
         st.dataframe(
-            pd.DataFrame(rates_list)[
-                ["quality_name", "ppi", "rate_per_meter"]
-            ],
+            disp_rates,
             use_container_width=True,
             hide_index=True,
         )
