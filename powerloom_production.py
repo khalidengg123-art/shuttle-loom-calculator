@@ -53,7 +53,7 @@ DEFAULTS = {
     "business_model": "Job-Work (Merchant / Marwadi Mal)",
     "unit_system": "Indian (Meters & Kg)",
     "order_mode": "Ready Beams Supplied (Tayar Beam)",
-    "beam_measure_basis": "Length per Beam (Meters / Yards)",
+    "beam_measure_basis": "Cuts per Beam × Cut Length (Tape Length / TL)",
     "nav_mode": "🧮 1. Program & Yarn Calculator",
     "warp_yarn_unit": "Ne (Cotton)",
     "weft_yarn_unit": "Ne (Cotton)",
@@ -65,6 +65,9 @@ DEFAULTS = {
     "order_length_input": 5000.0,
     "num_beams_target": 5,
     "num_beams_supplied": 5,
+    "cuts_per_beam": 20,
+    "cut_tl_length": 116.0,
+    "cut_tl_unit": "Yards (TL)",
     "length_per_beam_input": 1091.8,
     "weight_per_beam_kg": 77.54,
     "ends_per_dent": 2,
@@ -96,10 +99,6 @@ DEFAULTS = {
     "actual_cloth_wt_kg": 310.0,
 }
 
-# for k, v in DEFAULTS.items():
-#     if k not in st.session_state:
-#         st.session_state[k] = v
-
 persisted = st.session_state.setdefault("persisted", dict(DEFAULTS))
 
 if "_pending_nav" in st.session_state:
@@ -120,9 +119,6 @@ st.caption(
     "Khalid Loom Calculator — Tana (Warp), Bana (60kg Bags), GSM & Majduri Billing"
 )
 
-if "_pending_nav" in st.session_state:
-    st.session_state["nav_mode"] = st.session_state.pop("_pending_nav")
-
 nav_mode = st.radio(
     "👇 Select Section:",
     [
@@ -133,16 +129,6 @@ nav_mode = st.radio(
     horizontal=True,
     key="nav_mode",
 )
-
-# nav_mode = st.radio(
-#     "👇 Select Section:",
-#     [
-#         "🧮 1. Program & Yarn Calculator",
-#         "⚖️ 2. Merchant / Marwadi Hisab (Beams & 60kg Bags)",
-#         "💾 3. Saved Lots (Cloud DB)",
-#     ],
-#     horizontal=True,
-# )
 st.divider()
 if nav_mode.startswith("🧮"):
     st.radio(
@@ -253,13 +239,51 @@ if nav_mode.startswith("🧮"):
             st.radio(
                 "Beam Measurement Available (Beam Ka Map):",
                 [
+                    "Cuts per Beam × Cut Length (Tape Length / TL)",
                     "Length per Beam (Meters / Yards)",
                     "Net Yarn Weight per Beam (Kg — Sized Tana Weight)",
                 ],
                 horizontal=True,
                 key="beam_measure_basis",
             )
-            if st.session_state["beam_measure_basis"].startswith("Length"):
+            basis_val = st.session_state["beam_measure_basis"]
+            if basis_val.startswith("Cuts"):
+                cc1, cc2, cc3 = st.columns(3)
+                with cc1:
+                    st.number_input(
+                        "Cuts per Beam (Kitne Cut / Taka)",
+                        min_value=1,
+                        step=1,
+                        key="cuts_per_beam",
+                    )
+                with cc2:
+                    st.number_input(
+                        "1 Cut Tape Length (TL)",
+                        min_value=1.0,
+                        step=1.0,
+                        key="cut_tl_length",
+                    )
+                with cc3:
+                    st.selectbox(
+                        "TL Unit on Beam Slip",
+                        ["Yards (TL)", "Meters (TL)"],
+                        key="cut_tl_unit",
+                    )
+                cuts_n = int(st.session_state["cuts_per_beam"])
+                cut_len = float(st.session_state["cut_tl_length"])
+                is_tl_yds = st.session_state["cut_tl_unit"].startswith("Yards")
+                one_beam_tl_yds = (
+                    (cuts_n * cut_len)
+                    if is_tl_yds
+                    else ((cuts_n * cut_len) / 0.9144)
+                )
+                one_beam_tl_m = one_beam_tl_yds * 0.9144
+                beams_sup = int(st.session_state["num_beams_supplied"])
+                st.caption(
+                    f"1 Beam TL = **{one_beam_tl_m:,.2f} m** ({one_beam_tl_yds:,.1f} yds) | "
+                    f"Total across {beams_sup} beams = **{one_beam_tl_m * beams_sup:,.1f} m**"
+                )
+            elif basis_val.startswith("Length"):
                 b_lbl = (
                     "Length per Beam (meters)"
                     if is_indian
@@ -322,7 +346,6 @@ if nav_mode.startswith("🧮"):
                 step=0.5,
                 key="waste_pct",
             )
-
     with st.expander("3. Loom Shed & Time (Karkhana & Shift)", expanded=False):
         c1, c2 = st.columns(2)
         with c1:
@@ -431,8 +454,9 @@ if nav_mode.startswith("🧮"):
                     step=1.0,
                     key="grey_sell_rate_m",
                 )
+
 # ==============================================================================
-# CORE TEXTILE, BEAM WEIGHT/LENGTH, 60KG BAG & 4-GSM CALCULATIONS
+# CORE TEXTILE, BEAM CUT/TL, WEIGHT/LENGTH, 60KG BAG & 4-GSM CALCULATIONS
 # ==============================================================================
 YDS_TO_METERS = 0.9144
 LBS_TO_KG = 0.45359237
@@ -441,7 +465,9 @@ DENIER_NE_CONST = 5314.96
 
 is_indian = st.session_state["unit_system"].startswith("Indian")
 is_beam_mode = st.session_state["order_mode"].startswith("Ready Beams")
-is_beam_weight_basis = st.session_state["beam_measure_basis"].startswith(
+basis_choice = st.session_state["beam_measure_basis"]
+is_cut_tl_basis = is_beam_mode and basis_choice.startswith("Cuts")
+is_beam_weight_basis = is_beam_mode and basis_choice.startswith(
     "Net Yarn Weight"
 )
 w_den = st.session_state["warp_yarn_unit"].startswith("Denier")
@@ -500,7 +526,10 @@ warp_contraction_factor = (1 + (warp_crimp / 100.0)) * (
     1 + (waste_pct / 100.0)
 )
 
-# Resolve Beam Length & Expected Cloth Length from whichever basis was chosen
+cuts_per_beam_val = int(st.session_state["cuts_per_beam"])
+cut_tl_len_val = float(st.session_state["cut_tl_length"])
+cut_tl_unit_val = st.session_state["cut_tl_unit"]
+
 if not is_beam_mode:
     order_in = float(st.session_state["order_length_input"])
     if is_indian:
@@ -514,7 +543,16 @@ if not is_beam_mode:
     beam_count_used = int(st.session_state["num_beams_target"])
 else:
     beam_count_used = int(st.session_state["num_beams_supplied"])
-    if not is_beam_weight_basis:
+    if is_cut_tl_basis:
+        if cut_tl_unit_val.startswith("Yards"):
+            warp_beam_yds = beam_count_used * cuts_per_beam_val * cut_tl_len_val
+            warp_beam_meters = warp_beam_yds * YDS_TO_METERS
+        else:
+            warp_beam_meters = (
+                beam_count_used * cuts_per_beam_val * cut_tl_len_val
+            )
+            warp_beam_yds = warp_beam_meters / YDS_TO_METERS
+    elif not is_beam_weight_basis:
         len_per_beam = float(st.session_state["length_per_beam_input"])
         total_supplied_beam = beam_count_used * len_per_beam
         if is_indian:
@@ -524,7 +562,6 @@ else:
             warp_beam_yds = total_supplied_beam
             warp_beam_meters = warp_beam_yds * YDS_TO_METERS
     else:
-        # Calculate beam yards directly from Net Sized Tana Weight per Beam (kg)
         total_sized_beam_kg = beam_count_used * float(
             st.session_state["weight_per_beam_kg"]
         )
@@ -546,7 +583,14 @@ else:
 beam_yds_each = warp_beam_yds / beam_count_used
 beam_meters_each = warp_beam_meters / beam_count_used
 
-# Tana (Warp) & Bana (Weft) Weights
+total_cuts_lot = beam_count_used * cuts_per_beam_val
+expected_1cut_taka_m = (
+    order_length_meters / total_cuts_lot if total_cuts_lot > 0 else 0.0
+)
+expected_1cut_taka_yds = (
+    order_length_yds / total_cuts_lot if total_cuts_lot > 0 else 0.0
+)
+
 warp_total_yds = total_warp_ends * warp_beam_yds
 raw_warp_lbs = warp_total_yds / (warp_ne * YARDS_PER_LB_1NE)
 raw_warp_kg = raw_warp_lbs * LBS_TO_KG
@@ -565,7 +609,6 @@ weft_kg = weft_lbs * LBS_TO_KG
 total_yarn_lbs = raw_warp_lbs + weft_lbs
 total_yarn_kg = raw_warp_kg + weft_kg
 
-# 60 kg Weft Bag (Bori) Calculations
 bag_wt_kg = float(st.session_state["bag_weight_kg"])
 total_weft_bags_exact = weft_kg / bag_wt_kg if bag_wt_kg > 0 else 0.0
 total_weft_bags_ceil = math.ceil(total_weft_bags_exact)
@@ -574,8 +617,6 @@ meters_per_weft_bag = (
     if total_weft_bags_exact > 0
     else 0.0
 )
-
-# All 4 GSM Metrics (Standard, Kora Taka Standard, Local 25.6, Kora Taka Local)
 warp_gsm = (epi / warp_ne) * (1 + (warp_crimp / 100.0)) * 23.25
 weft_gsm = (ppi / weft_ne) * (1 + (weft_crimp / 100.0)) * 23.25
 standard_gsm = warp_gsm + weft_gsm
@@ -600,7 +641,6 @@ kora_taka_gsm_local = (
     local_warp_gsm * selvedge_factor * (1 + (sizing_pct / 100.0))
 ) + local_weft_gsm
 
-# Cover Factor (Kapda Ghansav / Bharav)
 warp_cf = epi / math.sqrt(warp_ne)
 weft_cf = ppi / math.sqrt(weft_ne)
 cloth_cf = warp_cf + weft_cf - ((warp_cf * weft_cf) / 28.0)
@@ -611,7 +651,6 @@ elif cloth_cf <= 24.0:
 else:
     cf_status = "Tight / Heavy Weave (Ghan / Bhari Kapda)"
 
-# Production & Schedule
 picks_per_hr = rpm * 60.0 * (eff_pct / 100.0)
 yds_per_hr_1loom = (picks_per_hr / ppi) / 36.0
 meters_per_hr_1loom = yds_per_hr_1loom * YDS_TO_METERS
@@ -634,7 +673,6 @@ shed_gaiting_days = (
 )
 total_delivery_days = weaving_days + shed_gaiting_days
 
-# Majduri Billing & Profit
 shed_daily_cost = daily_cost * num_looms
 total_operating_expense = total_delivery_days * shed_daily_cost
 
@@ -674,7 +712,6 @@ if nav_mode.startswith("🧮"):
     st.divider()
     st.subheader("📊 Quick Summary (Ek Nazar Mein)")
 
-    # Strict unit formatting: zero lbs or yards when Indian (Meters & Kg) is selected
     if is_indian:
         kapda_val = f"{order_length_meters:,.1f} m"
         kapda_sub = (
@@ -700,7 +737,6 @@ if nav_mode.startswith("🧮"):
         tot_yarn_sub = f"Tana {raw_warp_lbs:,.1f} + Bana {weft_lbs:,.1f} lbs"
         rate_disp = f"{curr} {rate_per_yard:,.2f}/yd"
 
-    # Row 1: 1. Kapda & Fani | 2. Weft (Bana) | 3. Warp (Tana) | 4. Total Yarn
     r1_c1, r1_c2, r1_c3, r1_c4 = st.columns(4)
     with r1_c1:
         st.metric(
@@ -731,7 +767,6 @@ if nav_mode.startswith("🧮"):
             delta_color="off",
         )
 
-    # Row 2: 5. Standard GSM | 6. Local GSM | 7. Delivery Time | 8. Net Bachat
     r2_c1, r2_c2, r2_c3, r2_c4 = st.columns(4)
     with r2_c1:
         st.metric(
@@ -780,6 +815,12 @@ if nav_mode.startswith("🧮"):
             f"{warp_beam_meters:,.1f} meters ({beam_meters_each:,.1f} m/beam "
             f"| {sized_kg_per_beam:,.2f} kg/beam across {beam_count_used} {beam_word})"
         )
+        cut_taka_line = (
+            f"\n   • 1 Cut (Taka) Output    : ~{expected_1cut_taka_m:,.2f} meters/taka "
+            f"({cuts_per_beam_val} cuts/beam × {cut_tl_len_val:g} {cut_tl_unit_val})"
+            if is_cut_tl_basis
+            else ""
+        )
         warp_wt_str = f"{raw_warp_kg:,.2f} kg"
         sized_wt_str = f"{sized_warp_kg:,.2f} kg (@ {sizing_pct:g}% kaanji)"
         weft_wt_str = (
@@ -802,6 +843,12 @@ if nav_mode.startswith("🧮"):
         beam_str = (
             f"{warp_beam_yds:,.1f} yards ({beam_yds_each:,.1f} yds/beam "
             f"| {sized_kg_per_beam / LBS_TO_KG:,.2f} lbs/beam across {beam_count_used} {beam_word})"
+        )
+        cut_taka_line = (
+            f"\n   • 1 Cut (Taka) Output    : ~{expected_1cut_taka_yds:,.2f} yards/taka "
+            f"({cuts_per_beam_val} cuts/beam × {cut_tl_len_val:g} {cut_tl_unit_val})"
+            if is_cut_tl_basis
+            else ""
         )
         warp_wt_str = f"{raw_warp_lbs:,.2f} lbs"
         sized_wt_str = f"{sized_warp_lbs:,.2f} lbs (@ {sizing_pct:g}% kaanji)"
@@ -828,6 +875,7 @@ if nav_mode.startswith("🧮"):
         f"   • Kinari (Selvedge) Ends : {selvedge_ends:,} taar\n"
         f"   • Total Tana Ends        : {total_warp_ends:,} taar ({body_warp_ends:,} body + {selvedge_ends:,} kinari)\n"
         f"   • Total Beam Spec        : {beam_str}"
+        f"{cut_taka_line}"
     )
 
     sec2_txt = (
@@ -958,190 +1006,6 @@ if nav_mode.startswith("🧮"):
             use_container_width=True,
         )
 
-# if nav_mode.startswith("🧮"):
-#     st.divider()
-#     st.subheader("📊 Quick Summary (Ek Nazar Mein)")
-
-#     m1, m2 = st.columns(2)
-#     with m1:
-#         st.metric(
-#             "Total Kora Kapda & Fani",
-#             (
-#                 f"{order_length_meters:,.1f} m"
-#                 if is_indian
-#                 else f"{order_length_yds:,.1f} yds"
-#             ),
-#             f"{fani_count_stockport:.0f}s Fani ({reed_count_dpi:.1f} DPI) | {sized_kg_per_beam:.1f} kg/beam",
-#         )
-#         st.metric(
-#             "Bana (Weft) Bags Needed",
-#             f"{total_weft_bags_exact:.2f} Bags ({total_weft_bags_ceil} Bori)",
-#             f"{weft_kg:,.2f} kg Bana @ {bag_wt_kg:g} kg/bag",
-#         )
-#     with m2:
-#         st.metric(
-#             "Standard GSM (Pure vs Kora Taka)",
-#             f"Std: {standard_gsm:.1f} | Kora Taka: {kora_taka_gsm_std:.1f}",
-#             f"Local (25.6): {local_market_gsm:.1f} | Kora Taka Local: {kora_taka_gsm_local:.1f}",
-#         )
-#         st.metric(
-#             "Net Bachat (Merchant Majduri Profit)",
-#             f"{curr} {net_profit_order:,.2f}",
-#             f"Total Bill: {curr} {gross_revenue_order:,.2f} ({total_delivery_days:.1f} days)",
-#         )
-
-#     loom_label = f"{num_looms} LOOM{'S' if num_looms > 1 else ''}"
-#     beam_word = "beam" if beam_count_used == 1 else "beams"
-
-#     if is_indian:
-#         order_vol_str = (
-#             f"{order_length_meters:,.1f} meters ({order_length_yds:,.1f} yards)"
-#         )
-#         reed_str = (
-#             f"{fani_count_stockport:.0f}s Fani / {reed_count_dpi:.1f} DPI "
-#             f"({ends_per_dent} taar/dent)"
-#         )
-#         beam_str = (
-#             f"{warp_beam_meters:,.1f} meters ({beam_meters_each:,.1f} m/beam "
-#             f"| {sized_kg_per_beam:,.2f} kg/beam across {beam_count_used} {beam_word})"
-#         )
-#         warp_wt_str = f"{raw_warp_kg:,.2f} kg  |  {raw_warp_lbs:,.2f} lbs"
-#         sized_wt_str = (
-#             f"{sized_warp_kg:,.2f} kg  |  {sized_warp_lbs:,.2f} lbs "
-#             f"(@ {sizing_pct}% kaanji)"
-#         )
-#         weft_wt_str = (
-#             f"{weft_kg:,.2f} kg  ({total_weft_bags_exact:.2f} bags of "
-#             f"{bag_wt_kg:g} kg)"
-#         )
-#         tot_wt_str = f"{total_yarn_kg:,.2f} kg  |  {total_yarn_lbs:,.2f} lbs"
-#         out_1loom_str = (
-#             f"{meters_per_day_1loom:.2f} m/day  ({yds_per_day_1loom:.2f} yds/day)"
-#         )
-#         out_shed_str = (
-#             f"{shed_meters_per_day:.2f} m/day  ({shed_yds_per_day:.2f} yds/day)"
-#         )
-#     else:
-#         order_vol_str = (
-#             f"{order_length_yds:,.1f} yards ({order_length_meters:,.1f} meters)"
-#         )
-#         reed_str = (
-#             f"{reed_count_dpi:.1f} DPI / {fani_count_stockport:.0f}s Fani "
-#             f"({ends_per_dent} taar/dent)"
-#         )
-#         beam_str = (
-#             f"{warp_beam_yds:,.1f} yards ({beam_yds_each:,.1f} yds/beam "
-#             f"| {sized_kg_per_beam:,.2f} kg/beam across {beam_count_used} {beam_word})"
-#         )
-#         warp_wt_str = f"{raw_warp_lbs:,.2f} lbs  |  {raw_warp_kg:,.2f} kg"
-#         sized_wt_str = (
-#             f"{sized_warp_lbs:,.2f} lbs  |  {sized_warp_kg:,.2f} kg "
-#             f"(@ {sizing_pct}% kaanji)"
-#         )
-#         weft_wt_str = (
-#             f"{weft_lbs:,.2f} lbs  ({weft_kg:,.2f} kg = "
-#             f"{total_weft_bags_exact:.2f} bags)"
-#         )
-#         tot_wt_str = f"{total_yarn_lbs:,.2f} lbs  |  {total_yarn_kg:,.2f} kg"
-#         out_1loom_str = (
-#             f"{yds_per_day_1loom:.2f} yds/day  ({meters_per_day_1loom:.2f} m/day)"
-#         )
-#         out_shed_str = (
-#             f"{shed_yds_per_day:.2f} yds/day  ({shed_meters_per_day:.2f} m/day)"
-#         )
-
-#     report = (
-#         "===========================================================================\n"
-#         f"     POWERLOOM PRODUCTION & COSTING REPORT - BURHANPUR ({loom_label})\n"
-#         "===========================================================================\n"
-#         f"Mode & Units   : {st.session_state['order_mode']} | {st.session_state['unit_system']}\n"
-#         f"Quality Spec   : {fabric_spec_header} | Panna (Width): {finished_width_in:g}\"\n"
-#         f"Expected Kapda : {order_vol_str}\n"
-#         "---------------------------------------------------------------------------\n\n"
-#         "1. FANI (REED) & TANA BEAM SETTING\n"
-#         f"   • Fani / Reed Needed     : {reed_str}\n"
-#         f"   • Reed Panna (Spread)    : {reed_width_in:.2f} inches (incl. {weft_crimp}% bana sikudan)\n"
-#         f"   • Body Tana Ends         : {body_warp_ends:,} taar\n"
-#         f"   • Total Tana Ends        : {total_warp_ends:,} taar (incl. {selvedge_ends} kinari taar)\n"
-#         f"   • Total Beam Spec        : {beam_str}\n\n"
-#         "2. TANA (WARP) & BANA (WEFT 60KG BAG) REQUIREMENT\n"
-#         f"   • Raw Tana Weight        : {warp_wt_str}\n"
-#         f"   • Sized Tana (With Kaanji): {sized_wt_str}\n"
-#         f"   • Total Bana (Weft) Needed: {weft_wt_str}\n"
-#         f"   • 1 Bag ({bag_wt_kg:g} kg) Output : ~{meters_per_weft_bag:,.1f} meters kapda per bag\n"
-#         f"   • TOTAL RAW YARN (Tana+Bana): {tot_wt_str}\n\n"
-#         "3. KAPDA QUALITY, GSM & GHANSAV (COVER FACTOR)\n"
-#         f"   • Standard Technical GSM      : {standard_gsm:.1f} g/m² (pure yarn + exact crimp)\n"
-#         f"   • Kora Taka GSM (Standard)    : {kora_taka_gsm_std:.1f} g/m² (with {sizing_pct}% kaanji & kinari)\n"
-#         f"   • Local Market GSM (25.6)     : {local_market_gsm:.1f} g/m² (Bhiwandi/Malegaon shortcut)\n"
-#         f"   • Kora Taka GSM (Local 25.6)  : {kora_taka_gsm_local:.1f} g/m² (local shortcut + kaanji & kinari)\n"
-#         f"   • Kapda Ghansav / Cover Factor: K1 = {warp_cf:.2f} | K2 = {weft_cf:.2f} | Total = {cloth_cf:.2f} ({cf_status})\n\n"
-#         f"4. LOOM PRODUCTION & DELIVERY TIME ({loom_label})\n"
-#         f"   • Speed & Efficiency     : {rpm:g} RPM @ {eff_pct:g}% ({working_hrs_per_day:g} hrs/day)\n"
-#         f"   • 1-Loom Daily Output    : {out_1loom_str}\n"
-#         f"   • Total Shed Daily Output: {out_shed_str}\n"
-#         f"   • Pure Weaving Days      : {weaving_days:.2f} days\n"
-#         f"   • Beam Gaanth / Knotting : {shed_gaiting_days:.2f} days ({beam_count_used} {beam_word} × {gaiting_hrs:g} hrs)\n"
-#         f"   • TOTAL DELIVERY TIME    : {total_delivery_days:.2f} days\n\n"
-#         "5. MAJDURI BILLING & BACHAT (MERCHANT → LOOM OWNER)\n"
-#         f"   • Business Model         : {st.session_state['business_model']}\n"
-#         f"   • Majduri Rate / Meter   : {curr} {rate_per_meter:,.2f} / meter  ({billing_note})\n"
-#         f"   • Gross Order Billing    : {curr} {gross_revenue_order:,.2f}\n"
-#         f"   • Yarn & Kaanji Cost     : {curr} {(raw_material_cost_order + sizing_cost_order):,.2f}\n"
-#         f"   • Karkhana Kharcha       : {curr} {total_operating_expense:,.2f} ({total_delivery_days:.2f} days @ {curr} {shed_daily_cost:,.2f}/day)\n"
-#         f"   • Break-Even Cost / Meter: {curr} {cost_per_meter_produced:,.2f} / meter\n"
-#         f"   • EST. NET BACHAT (PROFIT): {curr} {net_profit_order:,.2f}\n"
-#         "===========================================================================\n"
-#     )
-
-#     st.subheader("📄 Complete Production & Costing Report")
-#     st.code(report, language="text")
-
-#     csv_row = {
-#         "Timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-#         "Quality_Spec": fabric_spec_header,
-#         "Panna_Inches": round(finished_width_in, 2),
-#         "Fani": round(fani_count_stockport, 1),
-#         "Total_Tana_Taar": total_warp_ends,
-#         "Beams": beam_count_used,
-#         "Meters_Per_Beam": round(beam_meters_each, 2),
-#         "Sized_Kg_Per_Beam": round(sized_kg_per_beam, 2),
-#         "Expected_Cloth_Meters": round(order_length_meters, 2),
-#         "Raw_Tana_Kg": round(raw_warp_kg, 2),
-#         "Sized_Tana_Kg": round(sized_warp_kg, 2),
-#         "Total_Bana_Kg": round(weft_kg, 2),
-#         "Bana_Bags_60kg": round(total_weft_bags_exact, 2),
-#         "Standard_GSM": round(standard_gsm, 2),
-#         "Kora_Taka_GSM_Std": round(kora_taka_gsm_std, 2),
-#         "Local_GSM_25_6": round(local_market_gsm, 2),
-#         "Kora_Taka_GSM_Local": round(kora_taka_gsm_local, 2),
-#         "Cover_Factor_Ghansav": round(cloth_cf, 2),
-#         "Majduri_Rate_Meter": round(rate_per_meter, 2),
-#         "Gross_Billing": round(gross_revenue_order, 2),
-#         "Net_Bachat": round(net_profit_order, 2),
-#     }
-#     csv_buf = io.StringIO()
-#     w = csv.DictWriter(csv_buf, fieldnames=list(csv_row.keys()))
-#     w.writeheader()
-#     w.writerow(csv_row)
-
-#     dc1, dc2 = st.columns(2)
-#     with dc1:
-#         st.download_button(
-#             "⬇️ Download Report (.txt)",
-#             data=report.encode("utf-8"),
-#             file_name="powerloom_report.txt",
-#             mime="text/plain",
-#             use_container_width=True,
-#         )
-#     with dc2:
-#         st.download_button(
-#             "⬇️ Download Excel / CSV (.csv)",
-#             data=csv_buf.getvalue().encode("utf-8-sig"),
-#             file_name="powerloom_report.csv",
-#             mime="text/csv",
-#             use_container_width=True,
-#         )
 # ==============================================================================
 # MODE 2: MARWADI / MERCHANT HISAB (BEAMS + 60KG WEFT BAG INSTALLMENTS)
 # ==============================================================================
@@ -1166,7 +1030,7 @@ elif nav_mode.startswith("⚖️"):
             effective_raw_tana_kg = raw_warp_kg
             effective_sized_tana_kg = sized_warp_kg
             st.info(
-                f"Auto Tana Weight: **{raw_warp_kg:,.2f} kg** raw (**{sized_warp_kg:,.2f} kg** with {sizing_pct}% kaanji)"
+                f"Auto Tana Weight: **{raw_warp_kg:,.2f} kg** raw (**{sized_warp_kg:,.2f} kg** with {sizing_pct:g}% kaanji)"
             )
         else:
             st.number_input(
@@ -1282,7 +1146,6 @@ elif nav_mode.startswith("⚖️"):
         "===========================================================================\n"
     )
     st.code(hisab_box, language="text")
-
 # ==============================================================================
 # MODE 3: SAVED LOTS (CLOUD DB — SEARCH, LOAD, OVERWRITE & SAVE)
 # ==============================================================================
@@ -1359,30 +1222,6 @@ else:
                         st.session_state["_pending_nav"] = (
                             "🧮 1. Program & Yarn Calculator"
                         )
-
-                    #     saved_inputs = rec.get("inputs_json") or {}
-                    #     for k, default_val in DEFAULTS.items():
-                    #         if k == "nav_mode":
-                    #             continue
-                    #         raw_v = saved_inputs.get(k, default_val)
-                    #         if raw_v is None:
-                    #             st.session_state[k] = default_val
-                    #         elif isinstance(default_val, bool):
-                    #             st.session_state[k] = bool(raw_v)
-                    #         elif isinstance(default_val, int):
-                    #             st.session_state[k] = int(float(raw_v))
-                    #         elif isinstance(default_val, float):
-                    #             st.session_state[k] = float(raw_v)
-                    #         else:
-                    #             st.session_state[k] = str(raw_v)
-
-                    #     # st.session_state["nav_mode"] = (
-                    #     #     "🧮 1. Program & Yarn Calculator"
-                    #     # )
-                    #     st.session_state["_pending_nav"] = (
-                    #         "🧮 1. Program & Yarn Calculator"
-                    # )
-
                         st.session_state["calc_flash"] = (
                             f"Loaded '{rec['program_name']}' successfully!"
                         )
@@ -1429,13 +1268,6 @@ else:
                             for k, v in DEFAULTS.items()
                             if k != "nav_mode"
                         }
-
-
-                        # payload = {
-                        #     k: st.session_state.get(k, v)
-                        #     for k, v in DEFAULTS.items()
-                        #     if k != "nav_mode"
-                        # }
                         res = (
                             supabase.table("loom_programs")
                             .insert(
@@ -1472,17 +1304,11 @@ else:
                     disabled=(active_id is None),
                     use_container_width=True,
                 ):
-                    # payload = {
-                    #     k: st.session_state.get(k, v)
-                    #     for k, v in DEFAULTS.items()
-                    #     if k != "nav_mode"
-                    # }
                     payload = {
                         k: persisted.get(k, v)
                         for k, v in DEFAULTS.items()
                         if k != "nav_mode"
                     }
-
                     supabase.table("loom_programs").update(
                         {
                             "program_name": prog_name_in.strip(),
@@ -1495,155 +1321,3 @@ else:
                         f"Updated Lot #{active_id}!"
                     )
                     st.rerun()
-
-# else:
-#     st.subheader("💾 Saved Programs & Merchant Lots (Cloud DB)")
-
-#     if supabase is None:
-#         st.warning(
-#             "Database not connected. Add SUPABASE_URL and SUPABASE_KEY in Streamlit Secrets."
-#         )
-#     else:
-#         search_txt = st.text_input(
-#             "🔍 Search Saved Lots (by Lot Name or Merchant / Marwadi Name)",
-#             placeholder="Type name to filter...",
-#         )
-#         try:
-#             query = supabase.table("loom_programs").select(
-#                 "id, created_at, program_name, merchant_name, inputs_json"
-#             )
-#             if search_txt.strip():
-#                 query = query.or_(
-#                     f"program_name.ilike.%{search_txt.strip()}%,"
-#                     f"merchant_name.ilike.%{search_txt.strip()}%"
-#                 )
-#             records = (
-#                 query.order("created_at", desc=True).limit(50).execute().data
-#                 or []
-#             )
-#         except Exception as e:
-#             records = []
-#             st.error(f"Could not fetch records: {e}")
-
-#         db_c1, db_c2 = st.columns(2)
-#         with db_c1:
-#             st.markdown("**1. Load or Delete Existing Lot**")
-#             if records:
-#                 options = {
-#                     f"#{r['id']} | {r['program_name']} ({r['merchant_name']})": r
-#                     for r in records
-#                 }
-#                 selected_label = st.selectbox(
-#                     "Select Saved Lot", list(options.keys())
-#                 )
-#                 b_load, b_del = st.columns(2)
-#                 with b_load:
-#                     if st.button("📂 Load Lot", use_container_width=True):
-#                         rec = options[selected_label]
-#                         st.session_state["loaded_record_id"] = rec["id"]
-#                         st.session_state["loaded_prog_name"] = rec[
-#                             "program_name"
-#                         ]
-#                         st.session_state["loaded_merchant_name"] = rec[
-#                             "merchant_name"
-#                         ]
-#                         saved_inputs = rec.get("inputs_json") or {}
-#                         for k, default_val in DEFAULTS.items():
-#                             raw_v = saved_inputs.get(k, default_val)
-#                             if raw_v is None:
-#                                 st.session_state[k] = default_val
-#                             elif isinstance(default_val, int):
-#                                 st.session_state[k] = int(float(raw_v))
-#                             elif isinstance(default_val, float):
-#                                 st.session_state[k] = float(raw_v)
-#                             else:
-#                                 st.session_state[k] = str(raw_v)
-#                         st.session_state["nav_mode"] = (
-#                             "🧮 1. Program & Yarn Calculator"
-#                         )
-#                         st.session_state["calc_flash"] = (
-#                             f"Loaded '{rec['program_name']}'! "
-#                             "Switch to Section 1 or 2 to view."
-#                         )
-#                         st.rerun()
-#                 with b_del:
-#                     if st.button("🗑️ Delete", use_container_width=True):
-#                         rec_id = options[selected_label]["id"]
-#                         supabase.table("loom_programs").delete().eq(
-#                             "id", rec_id
-#                         ).execute()
-#                         if st.session_state.get("loaded_record_id") == rec_id:
-#                             st.session_state.pop("loaded_record_id", None)
-#                         st.session_state["calc_flash"] = (
-#                             f"Deleted Lot #{rec_id}."
-#                         )
-#                         st.rerun()
-#             else:
-#                 st.info("No saved lots found.")
-
-#         with db_c2:
-#             st.markdown("**2. Save Current Lot**")
-#             active_id = st.session_state.get("loaded_record_id")
-#             prog_name_in = st.text_input(
-#                 "Lot / Quality Name",
-#                 value=st.session_state.get("loaded_prog_name", ""),
-#                 placeholder="e.g. Lot 5 - 40x60 Poplin",
-#             )
-#             merchant_name_in = st.text_input(
-#                 "Merchant / Marwadi Name",
-#                 value=st.session_state.get("loaded_merchant_name", ""),
-#                 placeholder="e.g. Oswal Textiles",
-#             )
-
-#             s_new, s_upd = st.columns(2)
-#             with s_new:
-#                 if st.button(
-#                     "➕ Save as New", type="primary", use_container_width=True
-#                 ):
-#                     if not prog_name_in.strip():
-#                         st.error("Enter a Lot Name.")
-#                     else:
-#                         payload = {k: st.session_state[k] for k in DEFAULTS}
-#                         res = (
-#                             supabase.table("loom_programs")
-#                             .insert(
-#                                 {
-#                                     "program_name": prog_name_in.strip(),
-#                                     "merchant_name": merchant_name_in.strip()
-#                                     or "-",
-#                                     "inputs_json": payload,
-#                                     "summary_text": fabric_spec_header,
-#                                 }
-#                             )
-#                             .execute()
-#                         )
-#                         if res.data:
-#                             st.session_state["loaded_record_id"] = res.data[0][
-#                                 "id"
-#                             ]
-#                         st.session_state["calc_flash"] = (
-#                             f"Saved new lot '{prog_name_in.strip()}'!"
-#                         )
-#                         st.rerun()
-#             with s_upd:
-#                 upd_label = (
-#                     f"🔄 Overwrite #{active_id}" if active_id else "🔄 Overwrite"
-#                 )
-#                 if st.button(
-#                     upd_label,
-#                     disabled=(active_id is None),
-#                     use_container_width=True,
-#                 ):
-#                     payload = {k: st.session_state[k] for k in DEFAULTS}
-#                     supabase.table("loom_programs").update(
-#                         {
-#                             "program_name": prog_name_in.strip(),
-#                             "merchant_name": merchant_name_in.strip() or "-",
-#                             "inputs_json": payload,
-#                             "summary_text": fabric_spec_header,
-#                         }
-#                     ).eq("id", active_id).execute()
-#                     st.session_state["calc_flash"] = (
-#                         f"Updated Lot #{active_id}!"
-#                     )
-#                     st.rerun()
