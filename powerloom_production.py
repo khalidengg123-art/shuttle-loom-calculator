@@ -101,15 +101,18 @@ DEFAULTS = {
 
 persisted = st.session_state.setdefault("persisted", dict(DEFAULTS))
 
+
+def _sync(key_name: str):
+    if key_name in st.session_state:
+        persisted[key_name] = st.session_state[key_name]
+
+
 if "_pending_nav" in st.session_state:
     st.session_state["nav_mode"] = st.session_state.pop("_pending_nav")
     persisted["nav_mode"] = st.session_state["nav_mode"]
 
 for k, default_val in DEFAULTS.items():
-    if k in st.session_state:
-        persisted[k] = st.session_state[k]
-    else:
-        st.session_state[k] = persisted.get(k, default_val)
+    persisted.setdefault(k, default_val)
 
 if "calc_flash" in st.session_state:
     st.success(st.session_state.pop("calc_flash"))
@@ -131,90 +134,130 @@ nav_mode = st.radio(
 )
 st.divider()
 if nav_mode.startswith("🧮"):
+    bm_opts = [
+        "Job-Work (Merchant / Marwadi Mal)",
+        "Own-Account (Khud Ka Mal & Grey Sale)",
+    ]
     st.radio(
         "Kaam Ka Type (Business Model)",
-        [
-            "Job-Work (Merchant / Marwadi Mal)",
-            "Own-Account (Khud Ka Mal & Grey Sale)",
-        ],
+        bm_opts,
+        index=bm_opts.index(persisted["business_model"]),
         horizontal=True,
         key="business_model",
+        on_change=_sync,
+        args=("business_model",),
     )
 
     tc1, tc2 = st.columns(2)
     with tc1:
+        unit_opts = ["Indian (Meters & Kg)", "Imperial (Yards & Lbs)"]
         st.selectbox(
             "Measurement Units",
-            ["Indian (Meters & Kg)", "Imperial (Yards & Lbs)"],
+            unit_opts,
+            index=unit_opts.index(persisted["unit_system"]),
             key="unit_system",
+            on_change=_sync,
+            args=("unit_system",),
         )
     with tc2:
+        ord_opts = [
+            "Ready Beams Supplied (Tayar Beam)",
+            "Target Order Length (Order Meter)",
+        ]
         st.selectbox(
             "Program Basis",
-            [
-                "Ready Beams Supplied (Tayar Beam)",
-                "Target Order Length (Order Meter)",
-            ],
+            ord_opts,
+            index=ord_opts.index(persisted["order_mode"]),
             key="order_mode",
+            on_change=_sync,
+            args=("order_mode",),
         )
 
-    is_indian = st.session_state["unit_system"].startswith("Indian")
-    is_beam_mode = st.session_state["order_mode"].startswith("Ready Beams")
+    is_indian = persisted["unit_system"].startswith("Indian")
+    is_beam_mode = persisted["order_mode"].startswith("Ready Beams")
 
     with st.expander("1. Fabric & Beam Details (Kapda & Beam)", expanded=True):
         yc1, yc2 = st.columns(2)
+        y_opts = ["Ne (Cotton)", "Denier (Polyester)"]
         with yc1:
             st.selectbox(
                 "Tana (Warp) Yarn System",
-                ["Ne (Cotton)", "Denier (Polyester)"],
+                y_opts,
+                index=y_opts.index(persisted["warp_yarn_unit"]),
                 key="warp_yarn_unit",
+                on_change=_sync,
+                args=("warp_yarn_unit",),
             )
         with yc2:
             st.selectbox(
                 "Bana (Weft) Yarn System",
-                ["Ne (Cotton)", "Denier (Polyester)"],
+                y_opts,
+                index=y_opts.index(persisted["weft_yarn_unit"]),
                 key="weft_yarn_unit",
+                on_change=_sync,
+                args=("weft_yarn_unit",),
             )
 
-        w_den = st.session_state["warp_yarn_unit"].startswith("Denier")
-        f_den = st.session_state["weft_yarn_unit"].startswith("Denier")
+        w_den = persisted["warp_yarn_unit"].startswith("Denier")
+        f_den = persisted["weft_yarn_unit"].startswith("Denier")
 
         c1, c2 = st.columns(2)
         with c1:
             st.number_input(
                 "Tana Denier (D)" if w_den else "Tana (Warp) Count (Ne)",
                 min_value=1.0,
+                value=float(persisted["warp_raw_val"]),
                 step=1.0,
                 key="warp_raw_val",
+                on_change=_sync,
+                args=("warp_raw_val",),
             )
             st.number_input(
                 "EPI (Reed / Taar per Inch)",
                 min_value=1.0,
+                value=float(persisted["epi"]),
                 step=1.0,
                 key="epi",
+                on_change=_sync,
+                args=("epi",),
             )
             st.number_input(
                 "Finished Width / Panna (inches)",
                 min_value=1.0,
+                value=float(persisted["finished_width_in"]),
                 step=1.0,
                 key="finished_width_in",
+                on_change=_sync,
+                args=("finished_width_in",),
             )
         with c2:
             st.number_input(
                 "Bana Denier (D)" if f_den else "Bana (Weft) Count (Ne)",
                 min_value=1.0,
+                value=float(persisted["weft_raw_val"]),
                 step=1.0,
                 key="weft_raw_val",
+                on_change=_sync,
+                args=("weft_raw_val",),
             )
             st.number_input(
-                "PPI (Pick per Inch)", min_value=1.0, step=1.0, key="ppi"
+                "PPI (Pick per Inch)",
+                min_value=1.0,
+                value=float(persisted["ppi"]),
+                step=1.0,
+                key="ppi",
+                on_change=_sync,
+                args=("ppi",),
             )
             if is_beam_mode:
                 st.number_input(
                     "No. of Beams Supplied (Kitne Beam Aaye)",
                     min_value=1,
+                    value=int(persisted["num_beams_supplied"]),
                     step=1,
                     key="num_beams_supplied",
+                    on_change=_sync,
+                    args=("num_beams_supplied",),
                 )
             else:
                 o_lbl = (
@@ -225,60 +268,80 @@ if nav_mode.startswith("🧮"):
                 st.number_input(
                     o_lbl,
                     min_value=1.0,
+                    value=float(persisted["order_length_input"]),
                     step=100.0,
                     key="order_length_input",
+                    on_change=_sync,
+                    args=("order_length_input",),
                 )
                 st.number_input(
                     "No. of Beams to Wind",
                     min_value=1,
+                    value=int(persisted["num_beams_target"]),
                     step=1,
                     key="num_beams_target",
+                    on_change=_sync,
+                    args=("num_beams_target",),
                 )
 
         if is_beam_mode:
+            bm_basis_opts = [
+                "Cuts per Beam × Cut Length (Tape Length / TL)",
+                "Length per Beam (Meters / Yards)",
+                "Net Yarn Weight per Beam (Kg — Sized Tana Weight)",
+            ]
             st.radio(
                 "Beam Measurement Available (Beam Ka Map):",
-                [
-                    "Cuts per Beam × Cut Length (Tape Length / TL)",
-                    "Length per Beam (Meters / Yards)",
-                    "Net Yarn Weight per Beam (Kg — Sized Tana Weight)",
-                ],
+                bm_basis_opts,
+                index=bm_basis_opts.index(persisted["beam_measure_basis"]),
                 horizontal=True,
                 key="beam_measure_basis",
+                on_change=_sync,
+                args=("beam_measure_basis",),
             )
-            basis_val = st.session_state["beam_measure_basis"]
+            basis_val = persisted["beam_measure_basis"]
             if basis_val.startswith("Cuts"):
                 cc1, cc2, cc3 = st.columns(3)
                 with cc1:
                     st.number_input(
                         "Cuts per Beam (Kitne Cut / Taka)",
                         min_value=1,
+                        value=int(persisted["cuts_per_beam"]),
                         step=1,
                         key="cuts_per_beam",
+                        on_change=_sync,
+                        args=("cuts_per_beam",),
                     )
                 with cc2:
                     st.number_input(
                         "1 Cut Tape Length (TL)",
                         min_value=1.0,
+                        value=float(persisted["cut_tl_length"]),
                         step=1.0,
                         key="cut_tl_length",
+                        on_change=_sync,
+                        args=("cut_tl_length",),
                     )
                 with cc3:
+                    tl_u_opts = ["Yards (TL)", "Meters (TL)"]
                     st.selectbox(
                         "TL Unit on Beam Slip",
-                        ["Yards (TL)", "Meters (TL)"],
+                        tl_u_opts,
+                        index=tl_u_opts.index(persisted["cut_tl_unit"]),
                         key="cut_tl_unit",
+                        on_change=_sync,
+                        args=("cut_tl_unit",),
                     )
-                cuts_n = int(st.session_state["cuts_per_beam"])
-                cut_len = float(st.session_state["cut_tl_length"])
-                is_tl_yds = st.session_state["cut_tl_unit"].startswith("Yards")
+                cuts_n = int(persisted["cuts_per_beam"])
+                cut_len = float(persisted["cut_tl_length"])
+                is_tl_yds = persisted["cut_tl_unit"].startswith("Yards")
                 one_beam_tl_yds = (
                     (cuts_n * cut_len)
                     if is_tl_yds
                     else ((cuts_n * cut_len) / 0.9144)
                 )
                 one_beam_tl_m = one_beam_tl_yds * 0.9144
-                beams_sup = int(st.session_state["num_beams_supplied"])
+                beams_sup = int(persisted["num_beams_supplied"])
                 st.caption(
                     f"1 Beam TL = **{one_beam_tl_m:,.2f} m** ({one_beam_tl_yds:,.1f} yds) | "
                     f"Total across {beams_sup} beams = **{one_beam_tl_m * beams_sup:,.1f} m**"
@@ -292,17 +355,22 @@ if nav_mode.startswith("🧮"):
                 st.number_input(
                     b_lbl,
                     min_value=1.0,
+                    value=float(persisted["length_per_beam_input"]),
                     step=10.0,
                     key="length_per_beam_input",
+                    on_change=_sync,
+                    args=("length_per_beam_input",),
                 )
             else:
                 st.number_input(
                     "Net Sized Tana Weight per Beam (kg — excl. empty pipe weight)",
                     min_value=1.0,
+                    value=float(persisted["weight_per_beam_kg"]),
                     step=1.0,
                     key="weight_per_beam_kg",
+                    on_change=_sync,
+                    args=("weight_per_beam_kg",),
                 )
-
     with st.expander(
         "2. Loom Setting & Allowances (Fani, Kinari, Sikudan, Kaanji)",
         expanded=False,
@@ -312,71 +380,117 @@ if nav_mode.startswith("🧮"):
             st.number_input(
                 "Ends Per Dent (Fani Bharai)",
                 min_value=1,
+                value=int(persisted["ends_per_dent"]),
                 step=1,
                 key="ends_per_dent",
+                on_change=_sync,
+                args=("ends_per_dent",),
             )
             st.number_input(
                 "Tana Crimp / Sikudan (%)",
                 min_value=0.0,
+                value=float(persisted["warp_crimp"]),
                 step=0.5,
                 key="warp_crimp",
+                on_change=_sync,
+                args=("warp_crimp",),
             )
             st.number_input(
                 "Sizing / Kaanji Pickup (%)",
                 min_value=0.0,
+                value=float(persisted["sizing_pct"]),
                 step=0.5,
                 key="sizing_pct",
+                on_change=_sync,
+                args=("sizing_pct",),
             )
         with c2:
             st.number_input(
                 "Selvedge Ends / Kinari Taar",
                 min_value=0,
+                value=int(persisted["selvedge_ends"]),
                 step=4,
                 key="selvedge_ends",
+                on_change=_sync,
+                args=("selvedge_ends",),
             )
             st.number_input(
                 "Bana Crimp / Sikudan (%)",
                 min_value=0.0,
+                value=float(persisted["weft_crimp"]),
                 step=0.5,
                 key="weft_crimp",
+                on_change=_sync,
+                args=("weft_crimp",),
             )
             st.number_input(
                 "Loom Wastage / Chindi (%)",
                 min_value=0.0,
+                value=float(persisted["waste_pct"]),
                 step=0.5,
                 key="waste_pct",
+                on_change=_sync,
+                args=("waste_pct",),
             )
+
     with st.expander("3. Loom Shed & Time (Karkhana & Shift)", expanded=False):
         c1, c2 = st.columns(2)
         with c1:
             st.number_input(
                 "Chalu Looms (Active Looms)",
                 min_value=1,
+                value=int(persisted["num_looms"]),
                 step=1,
                 key="num_looms",
+                on_change=_sync,
+                args=("num_looms",),
             )
             st.number_input(
                 "Loom Efficiency (%)",
                 min_value=1.0,
                 max_value=100.0,
+                value=float(persisted["eff_pct"]),
                 step=1.0,
                 key="eff_pct",
+                on_change=_sync,
+                args=("eff_pct",),
             )
             st.number_input(
-                "Shifts per Day", min_value=1, step=1, key="shifts_day"
+                "Shifts per Day",
+                min_value=1,
+                value=int(persisted["shifts_day"]),
+                step=1,
+                key="shifts_day",
+                on_change=_sync,
+                args=("shifts_day",),
             )
         with c2:
             st.number_input(
-                "Loom Speed (RPM)", min_value=1.0, step=5.0, key="rpm"
+                "Loom Speed (RPM)",
+                min_value=1.0,
+                value=float(persisted["rpm"]),
+                step=5.0,
+                key="rpm",
+                on_change=_sync,
+                args=("rpm",),
             )
             st.number_input(
-                "Hours per Shift", min_value=1.0, step=0.5, key="hrs_shift"
+                "Hours per Shift",
+                min_value=1.0,
+                value=float(persisted["hrs_shift"]),
+                step=0.5,
+                key="hrs_shift",
+                on_change=_sync,
+                args=("hrs_shift",),
             )
             st.number_input(
                 "Beam Gaanth / Knotting Hrs per Beam",
                 min_value=0.0,
+                value=float(persisted["gaiting_hrs"]),
                 step=0.5,
                 key="gaiting_hrs",
+                on_change=_sync,
+                args=("gaiting_hrs",),
             )
 
     with st.expander(
@@ -388,43 +502,60 @@ if nav_mode.startswith("🧮"):
         )
         c1, c2 = st.columns(2)
         with c1:
-            st.text_input("Currency", key="curr")
+            st.text_input(
+                "Currency",
+                value=str(persisted["curr"]),
+                key="curr",
+                on_change=_sync,
+                args=("curr",),
+            )
         with c2:
             st.number_input(
                 "Daily Karkhana Kharcha / Loom (Bijli + Staff)",
                 min_value=0.0,
+                value=float(persisted["daily_cost"]),
                 step=10.0,
                 key="daily_cost",
+                on_change=_sync,
+                args=("daily_cost",),
             )
 
-        if st.session_state["business_model"].startswith("Job-Work"):
+        if persisted["business_model"].startswith("Job-Work"):
             jc1, jc2 = st.columns(2)
             with jc1:
+                bill_opts = [
+                    "Rate per Pick (Merchant → Loom Owner)",
+                    "Fixed Rate per Meter (Merchant → Loom Owner)",
+                ]
                 st.selectbox(
                     "Merchant Majduri Rate Basis",
-                    [
-                        "Rate per Pick (Merchant → Loom Owner)",
-                        "Fixed Rate per Meter (Merchant → Loom Owner)",
-                    ],
+                    bill_opts,
+                    index=bill_opts.index(persisted["billing_mode"]),
                     key="billing_mode",
+                    on_change=_sync,
+                    args=("billing_mode",),
                 )
             with jc2:
-                if st.session_state["billing_mode"].startswith(
-                    "Rate per Pick"
-                ):
+                if persisted["billing_mode"].startswith("Rate per Pick"):
                     st.number_input(
                         "Merchant Majduri Rate per Pick (₹/pick)",
                         min_value=0.001,
+                        value=float(persisted["rate_per_pick"]),
                         step=0.01,
                         format="%.3f",
                         key="rate_per_pick",
+                        on_change=_sync,
+                        args=("rate_per_pick",),
                     )
                 else:
                     st.number_input(
                         "Merchant Fixed Majduri per Meter (₹/m)",
                         min_value=0.01,
+                        value=float(persisted["direct_rate_meter"]),
                         step=0.50,
                         key="direct_rate_meter",
+                        on_change=_sync,
+                        args=("direct_rate_meter",),
                     )
         else:
             oc1, oc2 = st.columns(2)
@@ -432,29 +563,40 @@ if nav_mode.startswith("🧮"):
                 st.number_input(
                     "Tana Yarn Rate (₹/kg)",
                     min_value=0.0,
+                    value=float(persisted["warp_rate_kg"]),
                     step=5.0,
                     key="warp_rate_kg",
+                    on_change=_sync,
+                    args=("warp_rate_kg",),
                 )
                 st.number_input(
                     "Warping & Kaanji Rate (₹/kg)",
                     min_value=0.0,
+                    value=float(persisted["sizing_rate_kg"]),
                     step=2.0,
                     key="sizing_rate_kg",
+                    on_change=_sync,
+                    args=("sizing_rate_kg",),
                 )
             with oc2:
                 st.number_input(
                     "Bana Yarn Rate (₹/kg)",
                     min_value=0.0,
+                    value=float(persisted["weft_rate_kg"]),
                     step=5.0,
                     key="weft_rate_kg",
+                    on_change=_sync,
+                    args=("weft_rate_kg",),
                 )
                 st.number_input(
                     "Kora Taka Selling Rate (₹/m)",
                     min_value=0.0,
+                    value=float(persisted["grey_sell_rate_m"]),
                     step=1.0,
                     key="grey_sell_rate_m",
+                    on_change=_sync,
+                    args=("grey_sell_rate_m",),
                 )
-
 # ==============================================================================
 # CORE TEXTILE, BEAM CUT/TL, WEIGHT/LENGTH, 60KG BAG & 4-GSM CALCULATIONS
 # ==============================================================================
@@ -463,37 +605,37 @@ LBS_TO_KG = 0.45359237
 YARDS_PER_LB_1NE = 840.0
 DENIER_NE_CONST = 5314.96
 
-is_indian = st.session_state["unit_system"].startswith("Indian")
-is_beam_mode = st.session_state["order_mode"].startswith("Ready Beams")
-basis_choice = st.session_state["beam_measure_basis"]
+is_indian = persisted["unit_system"].startswith("Indian")
+is_beam_mode = persisted["order_mode"].startswith("Ready Beams")
+basis_choice = persisted["beam_measure_basis"]
 is_cut_tl_basis = is_beam_mode and basis_choice.startswith("Cuts")
 is_beam_weight_basis = is_beam_mode and basis_choice.startswith(
     "Net Yarn Weight"
 )
-w_den = st.session_state["warp_yarn_unit"].startswith("Denier")
-f_den = st.session_state["weft_yarn_unit"].startswith("Denier")
+w_den = persisted["warp_yarn_unit"].startswith("Denier")
+f_den = persisted["weft_yarn_unit"].startswith("Denier")
 
-warp_raw_val = float(st.session_state["warp_raw_val"])
-weft_raw_val = float(st.session_state["weft_raw_val"])
-epi = float(st.session_state["epi"])
-ppi = float(st.session_state["ppi"])
-finished_width_in = float(st.session_state["finished_width_in"])
+warp_raw_val = float(persisted["warp_raw_val"])
+weft_raw_val = float(persisted["weft_raw_val"])
+epi = float(persisted["epi"])
+ppi = float(persisted["ppi"])
+finished_width_in = float(persisted["finished_width_in"])
 
-ends_per_dent = int(st.session_state["ends_per_dent"])
-selvedge_ends = int(st.session_state["selvedge_ends"])
-warp_crimp = float(st.session_state["warp_crimp"])
-weft_crimp = float(st.session_state["weft_crimp"])
-sizing_pct = float(st.session_state["sizing_pct"])
-waste_pct = float(st.session_state["waste_pct"])
+ends_per_dent = int(persisted["ends_per_dent"])
+selvedge_ends = int(persisted["selvedge_ends"])
+warp_crimp = float(persisted["warp_crimp"])
+weft_crimp = float(persisted["weft_crimp"])
+sizing_pct = float(persisted["sizing_pct"])
+waste_pct = float(persisted["waste_pct"])
 
-num_looms = int(st.session_state["num_looms"])
-rpm = float(st.session_state["rpm"])
-eff_pct = float(st.session_state["eff_pct"])
-hrs_shift = float(st.session_state["hrs_shift"])
-shifts_day = int(st.session_state["shifts_day"])
-gaiting_hrs = float(st.session_state["gaiting_hrs"])
-curr = st.session_state["curr"]
-daily_cost = float(st.session_state["daily_cost"])
+num_looms = int(persisted["num_looms"])
+rpm = float(persisted["rpm"])
+eff_pct = float(persisted["eff_pct"])
+hrs_shift = float(persisted["hrs_shift"])
+shifts_day = int(persisted["shifts_day"])
+gaiting_hrs = float(persisted["gaiting_hrs"])
+curr = persisted["curr"]
+daily_cost = float(persisted["daily_cost"])
 
 warp_ne = (
     (DENIER_NE_CONST / warp_raw_val)
@@ -526,12 +668,12 @@ warp_contraction_factor = (1 + (warp_crimp / 100.0)) * (
     1 + (waste_pct / 100.0)
 )
 
-cuts_per_beam_val = int(st.session_state["cuts_per_beam"])
-cut_tl_len_val = float(st.session_state["cut_tl_length"])
-cut_tl_unit_val = st.session_state["cut_tl_unit"]
+cuts_per_beam_val = int(persisted["cuts_per_beam"])
+cut_tl_len_val = float(persisted["cut_tl_length"])
+cut_tl_unit_val = persisted["cut_tl_unit"]
 
 if not is_beam_mode:
-    order_in = float(st.session_state["order_length_input"])
+    order_in = float(persisted["order_length_input"])
     if is_indian:
         order_length_meters = order_in
         order_length_yds = order_length_meters / YDS_TO_METERS
@@ -540,9 +682,9 @@ if not is_beam_mode:
         order_length_meters = order_length_yds * YDS_TO_METERS
     warp_beam_yds = order_length_yds * warp_contraction_factor
     warp_beam_meters = warp_beam_yds * YDS_TO_METERS
-    beam_count_used = int(st.session_state["num_beams_target"])
+    beam_count_used = int(persisted["num_beams_target"])
 else:
-    beam_count_used = int(st.session_state["num_beams_supplied"])
+    beam_count_used = int(persisted["num_beams_supplied"])
     if is_cut_tl_basis:
         if cut_tl_unit_val.startswith("Yards"):
             warp_beam_yds = beam_count_used * cuts_per_beam_val * cut_tl_len_val
@@ -553,7 +695,7 @@ else:
             )
             warp_beam_yds = warp_beam_meters / YDS_TO_METERS
     elif not is_beam_weight_basis:
-        len_per_beam = float(st.session_state["length_per_beam_input"])
+        len_per_beam = float(persisted["length_per_beam_input"])
         total_supplied_beam = beam_count_used * len_per_beam
         if is_indian:
             warp_beam_meters = total_supplied_beam
@@ -563,7 +705,7 @@ else:
             warp_beam_meters = warp_beam_yds * YDS_TO_METERS
     else:
         total_sized_beam_kg = beam_count_used * float(
-            st.session_state["weight_per_beam_kg"]
+            persisted["weight_per_beam_kg"]
         )
         raw_beam_kg_from_wt = total_sized_beam_kg / (1 + (sizing_pct / 100.0))
         raw_beam_lbs_from_wt = raw_beam_kg_from_wt / LBS_TO_KG
@@ -609,7 +751,7 @@ weft_kg = weft_lbs * LBS_TO_KG
 total_yarn_lbs = raw_warp_lbs + weft_lbs
 total_yarn_kg = raw_warp_kg + weft_kg
 
-bag_wt_kg = float(st.session_state["bag_weight_kg"])
+bag_wt_kg = float(persisted["bag_weight_kg"])
 total_weft_bags_exact = weft_kg / bag_wt_kg if bag_wt_kg > 0 else 0.0
 total_weft_bags_ceil = math.ceil(total_weft_bags_exact)
 meters_per_weft_bag = (
@@ -676,23 +818,23 @@ total_delivery_days = weaving_days + shed_gaiting_days
 shed_daily_cost = daily_cost * num_looms
 total_operating_expense = total_delivery_days * shed_daily_cost
 
-if st.session_state["business_model"].startswith("Job-Work"):
-    if st.session_state["billing_mode"].startswith("Rate per Pick"):
-        r_pick = float(st.session_state["rate_per_pick"])
+if persisted["business_model"].startswith("Job-Work"):
+    if persisted["billing_mode"].startswith("Rate per Pick"):
+        r_pick = float(persisted["rate_per_pick"])
         rate_per_meter = ppi * r_pick
         billing_note = f"{ppi:g} PPI × {curr} {r_pick:g}/pick"
     else:
-        rate_per_meter = float(st.session_state["direct_rate_meter"])
+        rate_per_meter = float(persisted["direct_rate_meter"])
         r_pick = rate_per_meter / ppi
         billing_note = f"Fixed rate ({curr} {r_pick:.4f}/pick equiv.)"
     raw_material_cost_order = 0.0
     sizing_cost_order = 0.0
 else:
-    rate_per_meter = float(st.session_state["grey_sell_rate_m"])
+    rate_per_meter = float(persisted["grey_sell_rate_m"])
     raw_material_cost_order = (
-        raw_warp_kg * float(st.session_state["warp_rate_kg"])
-    ) + (weft_kg * float(st.session_state["weft_rate_kg"]))
-    sizing_cost_order = raw_warp_kg * float(st.session_state["sizing_rate_kg"])
+        raw_warp_kg * float(persisted["warp_rate_kg"])
+    ) + (weft_kg * float(persisted["weft_rate_kg"]))
+    sizing_cost_order = raw_warp_kg * float(persisted["sizing_rate_kg"])
     billing_note = f"Kora Taka Sale @ {curr} {rate_per_meter:,.2f}/m"
 
 rate_per_yard = rate_per_meter * YDS_TO_METERS
@@ -792,7 +934,7 @@ if nav_mode.startswith("🧮"):
     with r2_c4:
         profit_title = (
             "8. Net Bachat (Merchant Majduri)"
-            if st.session_state["business_model"].startswith("Job-Work")
+            if persisted["business_model"].startswith("Job-Work")
             else "8. Net Profit (Own-Account)"
         )
         st.metric(
@@ -908,7 +1050,7 @@ if nav_mode.startswith("🧮"):
 
     sec5_txt = (
         "5. MAJDURI BILLING & BACHAT (MERCHANT -> LOOM OWNER)\n"
-        f"   • Business Model         : {st.session_state['business_model']}\n"
+        f"   • Business Model         : {persisted['business_model']}\n"
         f"   • Majduri Rate / {unit_name:<6}  : {curr} {rate_unit_val:,.2f} / {unit_name.lower()}  ({billing_note})\n"
         f"   • Gross Order Billing    : {curr} {gross_revenue_order:,.2f}\n"
         f"   • Yarn & Kaanji Cost     : {curr} {(raw_material_cost_order + sizing_cost_order):,.2f}\n"
@@ -921,7 +1063,7 @@ if nav_mode.startswith("🧮"):
         "===========================================================================\n"
         f"     POWERLOOM PRODUCTION & COSTING REPORT - BURHANPUR ({loom_label})\n"
         "===========================================================================\n"
-        f"Mode & Units   : {st.session_state['order_mode']} | {st.session_state['unit_system']}\n"
+        f"Mode & Units   : {persisted['order_mode']} | {persisted['unit_system']}\n"
         f"Quality Spec   : {fabric_spec_header} | Panna (Width): {finished_width_in:g}\"\n"
         f"Expected Kapda : {order_vol_str}\n"
         "---------------------------------------------------------------------------\n\n"
@@ -1005,7 +1147,6 @@ if nav_mode.startswith("🧮"):
             mime="text/csv",
             use_container_width=True,
         )
-
 # ==============================================================================
 # MODE 2: MARWADI / MERCHANT HISAB (BEAMS + 60KG WEFT BAG INSTALLMENTS)
 # ==============================================================================
@@ -1018,15 +1159,19 @@ elif nav_mode.startswith("⚖️"):
     hc1, hc2 = st.columns(2)
     with hc1:
         st.markdown("**1. Tana (Beam) Weight Basis**")
+        tw_opts = [
+            "Auto-Calculate From Beam Input",
+            "Enter Beam Slip Raw Tana Weight Manually (kg)",
+        ]
         st.selectbox(
             "How do you want to enter Tana (Warp) weight?",
-            [
-                "Auto-Calculate From Beam Input",
-                "Enter Beam Slip Raw Tana Weight Manually (kg)",
-            ],
+            tw_opts,
+            index=tw_opts.index(persisted["tana_weight_mode"]),
             key="tana_weight_mode",
+            on_change=_sync,
+            args=("tana_weight_mode",),
         )
-        if st.session_state["tana_weight_mode"].startswith("Auto-Calculate"):
+        if persisted["tana_weight_mode"].startswith("Auto-Calculate"):
             effective_raw_tana_kg = raw_warp_kg
             effective_sized_tana_kg = sized_warp_kg
             st.info(
@@ -1036,10 +1181,13 @@ elif nav_mode.startswith("⚖️"):
             st.number_input(
                 "Beam Slip Raw Tana Weight (kg)",
                 min_value=0.0,
+                value=float(persisted["supplied_tana_kg"]),
                 step=5.0,
                 key="supplied_tana_kg",
+                on_change=_sync,
+                args=("supplied_tana_kg",),
             )
-            effective_raw_tana_kg = float(st.session_state["supplied_tana_kg"])
+            effective_raw_tana_kg = float(persisted["supplied_tana_kg"])
             effective_sized_tana_kg = effective_raw_tana_kg * (
                 1 + (sizing_pct / 100.0)
             )
@@ -1055,26 +1203,35 @@ elif nav_mode.startswith("⚖️"):
             st.number_input(
                 "No. of Weft Bags (Bori) Received",
                 min_value=0,
+                value=int(persisted["weft_bags_received"]),
                 step=1,
                 key="weft_bags_received",
+                on_change=_sync,
+                args=("weft_bags_received",),
             )
         with bc2:
             st.number_input(
                 "Weight per Bag (kg)",
                 min_value=1.0,
+                value=float(persisted["bag_weight_kg"]),
                 step=1.0,
                 key="bag_weight_kg",
+                on_change=_sync,
+                args=("bag_weight_kg",),
             )
         st.number_input(
             "Extra Loose Bana Cones (kg)",
             min_value=0.0,
+            value=float(persisted["loose_weft_kg"]),
             step=1.0,
             key="loose_weft_kg",
+            on_change=_sync,
+            args=("loose_weft_kg",),
         )
 
-    bags_rec = int(st.session_state["weft_bags_received"])
-    bag_kg = float(st.session_state["bag_weight_kg"])
-    loose_kg = float(st.session_state["loose_weft_kg"])
+    bags_rec = int(persisted["weft_bags_received"])
+    bag_kg = float(persisted["bag_weight_kg"])
+    loose_kg = float(persisted["loose_weft_kg"])
     weft_received_kg = (bags_rec * bag_kg) + loose_kg
 
     weft_kg_per_meter = (
@@ -1091,10 +1248,13 @@ elif nav_mode.startswith("⚖️"):
     st.number_input(
         "Actual Kora Taka Weight Delivered So Far (kg)",
         min_value=0.0,
+        value=float(persisted["actual_cloth_wt_kg"]),
         step=5.0,
         key="actual_cloth_wt_kg",
+        on_change=_sync,
+        args=("actual_cloth_wt_kg",),
     )
-    actual_taka_kg = float(st.session_state["actual_cloth_wt_kg"])
+    actual_taka_kg = float(persisted["actual_cloth_wt_kg"])
 
     fraction_woven = min(
         1.0, weft_received_kg / weft_kg if weft_kg > 0 else 0.0
